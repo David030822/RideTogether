@@ -1,9 +1,176 @@
-import { View, Text } from 'react-native';
+import { useState } from 'react';
+import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { router } from 'expo-router';
+import { useSession } from '@/src/context/AuthContext';
+import { apiClient } from '@/src/api/client';
+
+const registerSchema = z.object({
+  email: z.string().email('Enter a valid email address'),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
+});
+type RegisterForm = z.infer<typeof registerSchema>;
 
 export default function RegisterScreen() {
+  const [isLoading, setIsLoading] = useState(false);
+  const { signIn } = useSession();
+  const {
+    control,
+    handleSubmit,
+    setError,
+    formState: { errors },
+  } = useForm<RegisterForm>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: { email: '', password: '' },
+  });
+
+  const onSubmit = async (data: RegisterForm) => {
+    setIsLoading(true);
+    try {
+      const res = await apiClient.post<{ token: string }>('/auth/register', data);
+      signIn(res.data.token);
+      // D-06: app/index.tsx handles redirect automatically on token change
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 409) {
+        setError('email', { message: 'Email already registered' });
+      } else {
+        setError('root', { message: 'Something went wrong. Please try again.' });
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>Register — Phase 2</Text>
+    <View style={styles.screen}>
+      <Text style={styles.heading}>Create Account</Text>
+
+      <Controller
+        control={control}
+        name="email"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <View style={styles.field}>
+            <TextInput
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Email"
+              placeholderTextColor="#687076"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              editable={!isLoading}
+              style={styles.input}
+            />
+            {errors.email && (
+              <Text style={styles.errorText}>{errors.email.message}</Text>
+            )}
+          </View>
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="password"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <View style={styles.field}>
+            <TextInput
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Password"
+              placeholderTextColor="#687076"
+              secureTextEntry
+              editable={!isLoading}
+              style={styles.input}
+            />
+            {errors.password && (
+              <Text style={styles.errorText}>{errors.password.message}</Text>
+            )}
+          </View>
+        )}
+      />
+
+      {errors.root && (
+        <Text style={[styles.errorText, { marginBottom: 8 }]}>{errors.root.message}</Text>
+      )}
+
+      <Pressable
+        onPress={handleSubmit(onSubmit)}
+        disabled={isLoading}
+        style={({ pressed }) => [
+          styles.submitButton,
+          isLoading && { opacity: 0.6 },
+          pressed && !isLoading && { opacity: 0.8 },
+        ]}
+      >
+        {isLoading ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.submitText}>Create Account</Text>
+        )}
+      </Pressable>
+
+      <Pressable onPress={() => router.back()} style={styles.linkContainer}>
+        <Text style={styles.linkText}>Already have an account? Log In</Text>
+      </Pressable>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: '#fff',
+  },
+  heading: {
+    fontSize: 28,
+    fontWeight: '700',
+    marginBottom: 32,
+    color: '#11181C',
+  },
+  field: {
+    marginBottom: 16,
+  },
+  input: {
+    backgroundColor: '#F2F2F2',
+    borderColor: '#E0E0E0',
+    borderWidth: 1,
+    borderRadius: 8,
+    height: 48,
+    paddingHorizontal: 12,
+    fontSize: 16,
+    color: '#11181C',
+  },
+  errorText: {
+    color: '#DC2626',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  submitButton: {
+    height: 48,
+    backgroundColor: '#0a7ea4',
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submitText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  linkContainer: {
+    marginTop: 24,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  linkText: {
+    color: '#0a7ea4',
+    fontSize: 16,
+  },
+});

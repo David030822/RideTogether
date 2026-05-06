@@ -80,8 +80,9 @@ export function SessionProvider({ children }: PropsWithChildren) {
     const resId = apiClient.interceptors.response.use(
       (response) => response,
       (error) => {
-        // D-09: 401 → signOut() → redirect to login; no UI feedback (MVP)
-        if (error.response?.status === 401) {
+        // D-09: 401 on protected routes → signOut() → redirect; auth endpoints are exempt so screens can show inline errors.
+        const url = error.config?.url ?? '';
+        if (error.response?.status === 401 && !url.includes('/auth/login') && !url.includes('/auth/register')) {
           signOut();
           router.replace('/(auth)/login');
         }

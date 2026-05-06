@@ -90,7 +90,16 @@ Plans:
   3. Invalid form submissions (empty fields, malformed email, short password) show inline error messages without an alert dialog
   4. Backend error responses (wrong password, duplicate email) surface as readable inline messages on the form
   5. User can tap logout and be returned to the login screen with the session fully cleared
-**Plans**: TBD
+**Plans:** 3 plans
+Plans:
+**Wave 1**
+- [x] 05-01-PLAN.md — Install jwt-decode, add (auth)/_layout.tsx, replace login.tsx stub with react-hook-form + zod login form
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 05-02-PLAN.md — Replace register.tsx stub with register form (409 → email field) and replace profile.tsx stub with email + Log Out
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 05-03-PLAN.md — Manual UAT checkpoint validating all 5 Phase 5 ROADMAP success criteria on simulator/device
 **UI hint**: yes
 
 ### Phase 6: Google Sign-In (Full Stack)
@@ -129,11 +138,11 @@ Plans:
 | 2 — NestJS Upgrade | v1.1 | 2/2 | Complete | 2026-04-09 |
 | 3 — Backend Auth (Email/Password) | v1.1 | 0/2 | Planned | - |
 | 4 — Mobile Auth Foundation | v1.1 | 3/3 | Complete | 2026-05-05 |
-| 5 — Mobile Login, Register & Logout Screens | v1.1 | 0/0 | Not started | - |
+| 5 — Mobile Login, Register & Logout Screens | v1.1 | 0/3 | Planned | - |
 | 6 — Google Sign-In (Full Stack) | v1.1 | 0/0 | Not started | - |
 | 7 — Apple Sign-In (Full Stack) | v1.1 | 0/0 | Not started | - |
 
 ---
 
-*Last updated: 2026-05-04 — Phase 4 plans created (3 plans, 3 waves)*
+*Last updated: 2026-05-05 — Phase 5 plans created (3 plans, 3 waves)*
 *Full v1.0 phase details: `.planning/milestones/v1.0-ROADMAP.md`*
