@@ -26,7 +26,7 @@
 
 - [x] **Phase 2 — NestJS Upgrade**: NestJS core upgraded from v7 to v10; all existing modules compile and health endpoint responds correctly
 - [ ] **Phase 3 — Backend Auth (Email/Password)**: POST /auth/register and POST /auth/login return signed JWTs; JwtAuthGuard protects routes; User schema supports multi-provider from day one
-- [ ] **Phase 4 — Mobile Auth Foundation**: SessionProvider with SecureStore-backed token persistence; Stack.Protected navigation guard; Axios interceptors; splash screen held during token restore
+- [x] **Phase 4 — Mobile Auth Foundation**: SessionProvider with SecureStore-backed token persistence; Stack.Protected navigation guard; Axios interceptors; splash screen held during token restore
 - [ ] **Phase 5 — Mobile Login, Register & Logout Screens**: Login and register screens wire to backend email/password endpoints; logout clears token and returns to auth stack
 - [ ] **Phase 6 — Google Sign-In (Full Stack)**: Backend POST /auth/google verifies Google idToken and issues app JWT; Google Sign-In button works on Android and iOS in an EAS dev build
 - [ ] **Phase 7 — Apple Sign-In (Full Stack)**: Backend POST /auth/apple verifies identityToken with nonce; Apple Sign-In button works on iOS physical device in an EAS dev build
@@ -73,7 +73,11 @@ Plans:
   3. With no stored token, the app redirects to the login screen immediately on startup
   4. Every API request from the app automatically includes the Bearer token header without per-screen configuration
   5. A simulated 401 response from the backend triggers automatic sign-out and redirect to login
-**Plans**: TBD
+**Plans:** 3/3 plans executed
+Plans:
+- [x] 04-01-PLAN.md — SessionProvider, AuthContext, useSession (SecureStore + module-scope splash + Axios interceptors); cleanup of api/client.ts comments
+- [x] 04-02-PLAN.md — Wire SessionProvider into _layout.tsx as outermost provider; create app/index.tsx auth-aware redirect
+- [x] 04-03-PLAN.md — Manual UAT checkpoint validating all five Phase 4 success criteria on simulator/device
 **UI hint**: yes
 
 ### Phase 5: Mobile Login, Register & Logout Screens
@@ -124,12 +128,12 @@ Plans:
 | 1 — Foundation | v1.0 | 5/5 | Complete | 2026-04-07 |
 | 2 — NestJS Upgrade | v1.1 | 2/2 | Complete | 2026-04-09 |
 | 3 — Backend Auth (Email/Password) | v1.1 | 0/2 | Planned | - |
-| 4 — Mobile Auth Foundation | v1.1 | 0/0 | Not started | - |
+| 4 — Mobile Auth Foundation | v1.1 | 3/3 | Complete | 2026-05-05 |
 | 5 — Mobile Login, Register & Logout Screens | v1.1 | 0/0 | Not started | - |
 | 6 — Google Sign-In (Full Stack) | v1.1 | 0/0 | Not started | - |
 | 7 — Apple Sign-In (Full Stack) | v1.1 | 0/0 | Not started | - |
 
 ---
 
-*Last updated: 2026-04-09 — Phase 3 plans created (2 plans, 2 waves)*
+*Last updated: 2026-05-04 — Phase 4 plans created (3 plans, 3 waves)*
 *Full v1.0 phase details: `.planning/milestones/v1.0-ROADMAP.md`*

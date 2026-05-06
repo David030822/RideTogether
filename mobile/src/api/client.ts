@@ -11,5 +11,4 @@ export const apiClient = axios.create({
   },
 });
 
-// Token interceptor wired in Phase 2 (requires expo-secure-store)
-// Response error interceptor (401 → logout) wired in Phase 2
+// Interceptors are registered in SessionProvider (mobile/src/context/AuthContext.tsx)
