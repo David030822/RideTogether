@@ -20,7 +20,7 @@ export interface Ride {
   location: GeoPoint;
   distanceKm?: number;
   creatorId: { _id: string; name: string } | string;
-  participants: Array<{ _id: string; name: string } | string>;
+  participants: ({ _id: string; name: string } | string)[];
   createdAt: string;
 }
 

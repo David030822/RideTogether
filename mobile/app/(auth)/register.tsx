@@ -1,13 +1,24 @@
 import { useState } from 'react';
-import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { router } from 'expo-router';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useSession } from '@/src/context/AuthContext';
 import { apiClient } from '@/src/api/client';
+import {
+  Display,
+  Field,
+  GhostButton,
+  IconButton,
+  Label,
+  PrimaryButton,
+  rt,
+} from '@/components/ridetogether-ui';
 
 const registerSchema = z.object({
+  name: z.string().min(2, 'Enter your name'),
   email: z.string().email('Enter a valid email address'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
 });
@@ -23,7 +34,7 @@ export default function RegisterScreen() {
     formState: { errors },
   } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { name: '', email: '', password: '' },
   });
 
   const onSubmit = async (data: RegisterForm) => {
@@ -31,7 +42,7 @@ export default function RegisterScreen() {
     try {
       const res = await apiClient.post<{ token: string }>('/auth/register', data);
       signIn(res.data.token);
-      // D-06: app/index.tsx handles redirect automatically on token change
+      router.replace('/(tabs)');
     } catch (err: any) {
       const status = err?.response?.status;
       if (status === 409) {
@@ -44,133 +55,256 @@ export default function RegisterScreen() {
     }
   };
 
+  const handleGoogleSignIn = () => {
+    setError('root', {
+      message: 'Google Sign-In needs a development build after Google Cloud setup.',
+    });
+  };
+
   return (
     <View style={styles.screen}>
-      <Text style={styles.heading}>Create Account</Text>
+      <View style={styles.topBar}>
+        <IconButton icon="chevron-left" onPress={() => router.back()} />
+        <View style={styles.progressRow}>
+          <View style={[styles.progressBar, styles.progressActive]} />
+          <View style={styles.progressBar} />
+          <View style={styles.progressBar} />
+        </View>
+        <View style={{ width: 42 }} />
+      </View>
 
-      <Controller
-        control={control}
-        name="email"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <View style={styles.field}>
-            <TextInput
+      <Label style={styles.stepLabel}>Step 01 / 03</Label>
+      <Display>Create your rider profile.</Display>
+      <Text style={styles.subcopy}>
+        Start with the basics. Bike, pace, and photo can come later.
+      </Text>
+
+      <View style={styles.form}>
+        <Controller
+          control={control}
+          name="name"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <Field
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
-              placeholder="Email"
-              placeholderTextColor="#687076"
+              icon="person-outline"
+              placeholder="Full name"
+              autoCapitalize="words"
+              editable={!isLoading}
+              error={errors.name?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="email"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <Field
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              icon="mail-outline"
+              placeholder="you@example.com"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
               editable={!isLoading}
-              style={styles.input}
+              error={errors.email?.message}
             />
-            {errors.email && (
-              <Text style={styles.errorText}>{errors.email.message}</Text>
-            )}
-          </View>
-        )}
-      />
+          )}
+        />
 
-      <Controller
-        control={control}
-        name="password"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <View style={styles.field}>
-            <TextInput
+        <Controller
+          control={control}
+          name="password"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <Field
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
-              placeholder="Password"
-              placeholderTextColor="#687076"
+              icon="lock-outline"
+              placeholder="Password (8+ characters)"
               secureTextEntry
               editable={!isLoading}
-              style={styles.input}
+              error={errors.password?.message}
             />
-            {errors.password && (
-              <Text style={styles.errorText}>{errors.password.message}</Text>
-            )}
-          </View>
-        )}
-      />
+          )}
+        />
+      </View>
 
-      {errors.root && (
-        <Text style={[styles.errorText, { marginBottom: 8 }]}>{errors.root.message}</Text>
-      )}
+      <View style={styles.strengthRow}>
+        <View style={styles.strengthOn} />
+        <View style={styles.strengthOn} />
+        <View style={styles.strengthOn} />
+        <View style={styles.strengthOff} />
+      </View>
+      <Text style={styles.strengthText}>STRONG / ready to ride</Text>
 
-      <Pressable
-        onPress={handleSubmit(onSubmit)}
-        disabled={isLoading}
-        style={({ pressed }) => [
-          styles.submitButton,
-          isLoading && { opacity: 0.6 },
-          pressed && !isLoading && { opacity: 0.8 },
-        ]}
-      >
-        {isLoading ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.submitText}>Create Account</Text>
-        )}
-      </Pressable>
+      <View style={styles.termsRow}>
+        <View style={styles.checkBox}>
+          <MaterialIcons name="check" size={13} color={rt.color.white} />
+        </View>
+        <Text style={styles.termsText}>
+          I agree to the <Text style={styles.termsStrong}>Terms</Text> and{' '}
+          <Text style={styles.termsStrong}>Privacy Policy</Text>.
+        </Text>
+      </View>
 
-      <Pressable onPress={() => router.back()} style={styles.linkContainer}>
-        <Text style={styles.linkText}>Already have an account? Log In</Text>
-      </Pressable>
+      {errors.root ? <Text style={styles.rootError}>{errors.root.message}</Text> : null}
+
+      <PrimaryButton onPress={handleSubmit(onSubmit)} loading={isLoading} style={styles.submit}>
+        Continue
+      </PrimaryButton>
+
+      <View style={styles.dividerContainer}>
+        <View style={styles.dividerLine} />
+        <Text style={styles.dividerLabel}>or</Text>
+        <View style={styles.dividerLine} />
+      </View>
+
+      <GhostButton onPress={handleGoogleSignIn}>
+        Google
+      </GhostButton>
+
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>Already have an account? </Text>
+        <Pressable onPress={() => router.replace('/(auth)/login')}>
+          <Text style={styles.footerLink}>Sign in</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
+    backgroundColor: rt.color.bg,
     flex: 1,
+    paddingBottom: 24,
+    paddingHorizontal: 24,
+    paddingTop: 58,
+  },
+  topBar: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 26,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  progressBar: {
+    backgroundColor: rt.color.lineStrong,
+    borderRadius: 3,
+    height: 4,
+    width: 24,
+  },
+  progressActive: {
+    backgroundColor: rt.color.orange,
+  },
+  stepLabel: {
+    marginBottom: 8,
+  },
+  subcopy: {
+    color: rt.color.text2,
+    fontSize: 14,
+    lineHeight: 21,
+    marginBottom: 26,
+    marginTop: 10,
+  },
+  form: {
+    gap: 12,
+  },
+  strengthRow: {
+    flexDirection: 'row',
+    gap: 4,
+    marginTop: 12,
+  },
+  strengthOn: {
+    backgroundColor: rt.color.neonDeep,
+    borderRadius: 2,
+    flex: 1,
+    height: 3,
+  },
+  strengthOff: {
+    backgroundColor: rt.color.line,
+    borderRadius: 2,
+    flex: 1,
+    height: 3,
+  },
+  strengthText: {
+    color: rt.color.text3,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    marginTop: 8,
+    textTransform: 'uppercase',
+  },
+  termsRow: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 22,
+  },
+  checkBox: {
+    alignItems: 'center',
+    backgroundColor: rt.color.orange,
+    borderRadius: 5,
+    height: 18,
     justifyContent: 'center',
-    padding: 24,
-    backgroundColor: '#fff',
+    marginTop: 2,
+    width: 18,
   },
-  heading: {
-    fontSize: 28,
-    fontWeight: '700',
-    marginBottom: 32,
-    color: '#11181C',
+  termsText: {
+    color: rt.color.text2,
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
   },
-  field: {
+  termsStrong: {
+    color: rt.color.text,
+    fontWeight: '900',
+  },
+  rootError: {
+    color: rt.color.danger,
+    fontSize: 13,
+    marginTop: 14,
+  },
+  submit: {
+    marginTop: 22,
+  },
+  footer: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  footerText: {
+    color: rt.color.text2,
+    fontSize: 13,
+  },
+  footerLink: {
+    color: rt.color.orange,
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  dividerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 24,
     marginBottom: 16,
   },
-  input: {
-    backgroundColor: '#F2F2F2',
-    borderColor: '#E0E0E0',
-    borderWidth: 1,
-    borderRadius: 8,
-    height: 48,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    color: '#11181C',
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#E0E0E0',
   },
-  errorText: {
-    color: '#DC2626',
-    fontSize: 12,
-    marginTop: 4,
-  },
-  submitButton: {
-    height: 48,
-    backgroundColor: '#0a7ea4',
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  linkContainer: {
-    marginTop: 24,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  linkText: {
-    color: '#0a7ea4',
-    fontSize: 16,
+  dividerLabel: {
+    fontSize: 14,
+    color: '#687076',
+    marginHorizontal: 16,
   },
 });

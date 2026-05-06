@@ -1,14 +1,17 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { HttpStatus } from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { GoogleSignInDto } from './dto/google-signin.dto';
 
 const mockAuthService = {
   register: jest.fn(),
   login: jest.fn(),
   getProfile: jest.fn(),
+  googleSignIn: jest.fn(),
 };
 
 describe('AuthController', () => {
@@ -75,6 +78,23 @@ describe('AuthController', () => {
       const guards = Reflect.getMetadata('__guards__', AuthController.prototype.getMe);
       expect(guards).toBeDefined();
       expect(guards).toContain(JwtAuthGuard);
+    });
+  });
+
+  describe('googleSignIn()', () => {
+    it('calls authService.googleSignIn with dto.idToken and returns { token }', async () => {
+      const dto = { idToken: 'fake.id.token' } as GoogleSignInDto;
+      mockAuthService.googleSignIn.mockResolvedValue({ token: 'jwt-token' });
+
+      const result = await controller.googleSignIn(dto);
+
+      expect(mockAuthService.googleSignIn).toHaveBeenCalledWith('fake.id.token');
+      expect(result).toEqual({ token: 'jwt-token' });
+    });
+
+    it('has @HttpCode(HttpStatus.OK) applied on googleSignIn endpoint', () => {
+      const httpCode = Reflect.getMetadata('__httpCode__', AuthController.prototype.googleSignIn);
+      expect(httpCode).toBe(HttpStatus.OK);
     });
   });
 });

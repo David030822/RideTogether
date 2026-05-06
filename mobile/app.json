@@ -31,17 +31,11 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#0B0B0C"
         }
       ],
       "expo-web-browser",
-      "expo-secure-store",
-      [
-        "react-native-maps",
-        {
-          "googleMapsApiKey": "PLACEHOLDER_REPLACE_BEFORE_BUILD"
-        }
-      ]
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true

@@ -65,6 +65,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const signOut = (): void => {
     setToken(null);
     SecureStore.deleteItemAsync(SESSION_KEY);
+    router.replace('/(auth)/login');
   };
 
   // D-08, D-09, D-10: Register Axios interceptors once on mount; eject on unmount.
@@ -82,9 +83,13 @@ export function SessionProvider({ children }: PropsWithChildren) {
       (error) => {
         // D-09: 401 on protected routes → signOut() → redirect; auth endpoints are exempt so screens can show inline errors.
         const url = error.config?.url ?? '';
-        if (error.response?.status === 401 && !url.includes('/auth/login') && !url.includes('/auth/register')) {
+        if (
+          error.response?.status === 401 &&
+          !url.includes('/auth/login') &&
+          !url.includes('/auth/register') &&
+          !url.includes('/auth/google')
+        ) {
           signOut();
-          router.replace('/(auth)/login');
         }
         return Promise.reject(error);
       },

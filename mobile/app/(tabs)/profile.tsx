@@ -1,66 +1,309 @@
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { jwtDecode } from 'jwt-decode';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Avatar, Chip, Label, Logo, StatTile, rt } from '@/components/ridetogether-ui';
 import { useSession } from '@/src/context/AuthContext';
 
-type JwtPayload = { email: string };
+type JwtPayload = { email?: string; name?: string };
 
 export default function ProfileScreen() {
   const { token, signOut } = useSession();
 
-  // Defense-in-depth: although tabs route only mounts when token !== null
-  // (guaranteed by app/index.tsx auth guard), guard against malformed JWTs.
   let email = '';
+  let name = 'Alex Marchand';
   if (token) {
     try {
-      email = jwtDecode<JwtPayload>(token).email;
+      const payload = jwtDecode<JwtPayload>(token);
+      email = payload.email ?? '';
+      name = payload.name || email.split('@')[0] || name;
     } catch {
       email = '';
     }
   }
 
+  const initials = name
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'RT';
+
   return (
-    <View style={styles.screen}>
-      <Text style={styles.label}>Signed in as</Text>
-      <Text style={styles.email}>{email}</Text>
-      <Pressable
-        onPress={signOut}
-        style={({ pressed }) => [styles.logoutButton, pressed && { opacity: 0.8 }]}
-      >
-        <Text style={styles.logoutText}>Log Out</Text>
-      </Pressable>
-    </View>
+    <ScrollView style={styles.screen} showsVerticalScrollIndicator={false}>
+      <View style={styles.headerStrip}>
+        <View style={styles.headerStripes}>
+          {Array.from({ length: 10 }).map((_, index) => (
+            <View key={index} style={styles.headerStripe} />
+          ))}
+        </View>
+        <View style={styles.headerContent}>
+          <Label color="rgba(255,255,255,0.56)">Profile</Label>
+        </View>
+      </View>
+
+      <View style={styles.content}>
+        <View style={styles.identityRow}>
+          <View style={styles.largeAvatar}>
+            <Avatar size={88} initials={initials} seed={0} online />
+          </View>
+          <View style={styles.identityText}>
+            <View style={styles.chips}>
+              <Chip tone="neon">Online</Chip>
+              <Chip>Pro</Chip>
+            </View>
+            <Text style={styles.name}>{name}</Text>
+            <Text style={styles.email}>{email || '@ridetogether / Berlin / Joined 2026'}</Text>
+          </View>
+        </View>
+
+        <View style={styles.stats}>
+          <StatTile value="847" unit="km" label="This season" />
+          <StatTile value="4.9" unit="*" label="34 ratings" />
+          <StatTile value="32" label="Ride buddies" />
+        </View>
+
+        <Label style={styles.sectionLabel}>My bike</Label>
+        <View style={styles.bikeCard}>
+          <View style={styles.bikeIcon}>
+            <MaterialIcons name="pedal-bike" size={24} color={rt.color.orangeDeep} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle}>Cannondale Topstone Carbon</Text>
+            <Text style={styles.cardSub}>Gravel / 2024</Text>
+          </View>
+          <MaterialIcons name="chevron-right" size={20} color={rt.color.text3} />
+        </View>
+
+        <Label style={styles.sectionLabel}>Settings</Label>
+        <View style={styles.settingsList}>
+          <SettingsRow icon="notifications-none" title="Notifications" sub="Ride reminders, messages" toggle />
+          <SettingsRow icon="lock-outline" title="Privacy and visibility" sub="Public profile" />
+          <SettingsRow icon="favorite-border" title="Saved rides" sub="8 rides" />
+          <SettingsRow icon="emoji-events" title="Achievements" sub="3 unlocked" badge="3 NEW" />
+          <SettingsRow icon="logout" title="Log out" danger onPress={signOut} />
+        </View>
+
+        <View style={styles.footerMark}>
+          <Logo size={14} />
+          <Text style={styles.version}>v1.0.0 / built in Berlin</Text>
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+function SettingsRow({
+  icon,
+  title,
+  sub,
+  toggle = false,
+  badge,
+  danger = false,
+  onPress,
+}: {
+  icon: keyof typeof MaterialIcons.glyphMap;
+  title: string;
+  sub?: string;
+  toggle?: boolean;
+  badge?: string;
+  danger?: boolean;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.settingsRow, pressed && { opacity: 0.75 }]}>
+      <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
+        <MaterialIcons name={icon} size={17} color={danger ? rt.color.danger : rt.color.text2} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.rowTitle, danger && { color: rt.color.danger }]}>{title}</Text>
+        {sub ? <Text style={styles.rowSub}>{sub}</Text> : null}
+      </View>
+      {toggle ? (
+        <View style={styles.toggle}>
+          <View style={styles.toggleKnob} />
+        </View>
+      ) : badge ? (
+        <Chip tone="neon">{badge}</Chip>
+      ) : !danger ? (
+        <MaterialIcons name="chevron-right" size={18} color={rt.color.text3} />
+      ) : null}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
+    backgroundColor: rt.color.bg,
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    backgroundColor: '#fff',
   },
-  label: {
-    fontSize: 16,
-    color: '#687076',
-    marginBottom: 4,
+  headerStrip: {
+    backgroundColor: rt.color.ink,
+    height: 130,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  headerStripes: {
+    flexDirection: 'row',
+    gap: 9,
+    height: 180,
+    opacity: 0.16,
+    position: 'absolute',
+    right: -20,
+    top: -26,
+    transform: [{ rotate: '24deg' }],
+    width: 160,
+  },
+  headerStripe: {
+    backgroundColor: rt.color.orange,
+    width: 5,
+  },
+  headerContent: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    left: 18,
+    position: 'absolute',
+    right: 18,
+    top: 56,
+  },
+  content: {
+    paddingBottom: 28,
+    paddingHorizontal: 18,
+  },
+  identityRow: {
+    alignItems: 'flex-end',
+    flexDirection: 'row',
+    gap: 14,
+    marginTop: -46,
+  },
+  largeAvatar: {
+    backgroundColor: rt.color.bg,
+    borderRadius: 24,
+    padding: 4,
+  },
+  identityText: {
+    flex: 1,
+    paddingBottom: 10,
+  },
+  chips: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 5,
+  },
+  name: {
+    color: rt.color.text,
+    fontSize: 24,
+    fontWeight: '900',
   },
   email: {
-    fontSize: 16,
-    color: '#11181C',
-    marginBottom: 48,
+    color: rt.color.text2,
+    fontSize: 12,
+    marginTop: 2,
   },
-  logoutButton: {
-    height: 48,
-    backgroundColor: '#DC2626',
-    borderRadius: 8,
+  stats: {
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    marginTop: 18,
+    overflow: 'hidden',
+  },
+  sectionLabel: {
+    marginBottom: 8,
+    marginTop: 22,
+  },
+  bikeCard: {
     alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    maxWidth: 280,
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 12,
+    padding: 12,
   },
-  logoutText: {
-    color: '#fff',
-    fontSize: 16,
+  bikeIcon: {
+    alignItems: 'center',
+    backgroundColor: rt.color.orangeSoft,
+    borderRadius: 10,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  cardTitle: {
+    color: rt.color.text,
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  cardSub: {
+    color: rt.color.text2,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  settingsList: {
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  settingsRow: {
+    alignItems: 'center',
+    borderBottomColor: rt.color.line,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  rowIcon: {
+    alignItems: 'center',
+    backgroundColor: rt.color.surface2,
+    borderRadius: 8,
+    height: 32,
+    justifyContent: 'center',
+    width: 32,
+  },
+  rowIconDanger: {
+    backgroundColor: 'rgba(229,72,77,0.1)',
+  },
+  rowTitle: {
+    color: rt.color.text,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  rowSub: {
+    color: rt.color.text3,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  toggle: {
+    backgroundColor: rt.color.orange,
+    borderRadius: 999,
+    height: 22,
+    position: 'relative',
+    width: 36,
+  },
+  toggleKnob: {
+    backgroundColor: rt.color.white,
+    borderRadius: 9,
+    height: 18,
+    position: 'absolute',
+    right: 2,
+    top: 2,
+    width: 18,
+  },
+  footerMark: {
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 22,
+  },
+  version: {
+    color: rt.color.text3,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
   },
 });

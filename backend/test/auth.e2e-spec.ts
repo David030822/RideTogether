@@ -121,4 +121,28 @@ describe('Auth (e2e)', () => {
       .send({ email: 'valid@test.com', password: '123' })
       .expect(400);
   });
+
+  // SC-Phase6-1: POST /auth/google with empty body returns 400
+  it('POST /auth/google with empty body returns 400', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/google')
+      .send({})
+      .expect(400);
+  });
+
+  // SC-Phase6-2: POST /auth/google with non-string idToken returns 400
+  it('POST /auth/google with non-string idToken returns 400', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/google')
+      .send({ idToken: 123 })
+      .expect(400);
+  });
+
+  // SC-Phase6-3: POST /auth/google with invalid idToken returns 401
+  it('POST /auth/google with invalid idToken returns 401', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/google')
+      .send({ idToken: 'definitely-not-a-real-google-token' })
+      .expect(401);
+  });
 });

@@ -1,11 +1,22 @@
 import { useState } from 'react';
-import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { router } from 'expo-router';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useSession } from '@/src/context/AuthContext';
 import { apiClient } from '@/src/api/client';
+import {
+  Display,
+  Field,
+  GhostButton,
+  IconButton,
+  Label,
+  Logo,
+  PrimaryButton,
+  rt,
+} from '@/components/ridetogether-ui';
 
 const loginSchema = z.object({
   email: z.string().email('Enter a valid email address'),
@@ -31,7 +42,7 @@ export default function LoginScreen() {
     try {
       const res = await apiClient.post<{ token: string }>('/auth/login', data);
       signIn(res.data.token);
-      // D-06: app/index.tsx handles redirect automatically on token change
+      router.replace('/(tabs)');
     } catch (err: any) {
       const status = err?.response?.status;
       if (status === 401) {
@@ -44,136 +55,218 @@ export default function LoginScreen() {
     }
   };
 
+  const handleGoogleSignIn = () => {
+    setError('root', {
+      message: 'Google Sign-In needs a development build after Google Cloud setup.',
+    });
+  };
+
   return (
     <View style={styles.screen}>
-      <Text style={styles.heading}>Log In</Text>
+      <View style={styles.topBar}>
+        <IconButton icon="chevron-left" onPress={() => router.replace('/(auth)/splash')} />
+        <Logo size={16} />
+      </View>
 
-      <Controller
-        control={control}
-        name="email"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <View style={styles.field}>
-            <TextInput
+      <View style={styles.header}>
+        <Label color={rt.color.orange}>Welcome back</Label>
+        <Display>Sign in.</Display>
+        <Text style={styles.subcopy}>
+          Pick up where you left off. Your saved rides are waiting.
+        </Text>
+      </View>
+
+      <View style={styles.form}>
+        <Controller
+          control={control}
+          name="email"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <Field
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
-              placeholder="Email"
-              placeholderTextColor="#687076"
+              icon="mail-outline"
+              placeholder="you@example.com"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
               editable={!isLoading}
-              style={styles.input}
+              error={errors.email?.message}
             />
-            {errors.email && (
-              <Text style={styles.errorText}>{errors.email.message}</Text>
-            )}
-          </View>
-        )}
-      />
+          )}
+        />
 
-      <Controller
-        control={control}
-        name="password"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <View style={styles.field}>
-            <TextInput
+        <Controller
+          control={control}
+          name="password"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <Field
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
+              icon="lock-outline"
               placeholder="Password"
-              placeholderTextColor="#687076"
               secureTextEntry
               editable={!isLoading}
-              style={styles.input}
+              error={errors.password?.message}
             />
-            {errors.password && (
-              <Text style={styles.errorText}>{errors.password.message}</Text>
-            )}
+          )}
+        />
+      </View>
+
+      <View style={styles.formMeta}>
+        <View style={styles.rememberRow}>
+          <View style={styles.checkBox}>
+            <MaterialIcons name="check" size={13} color={rt.color.white} />
           </View>
-        )}
-      />
+          <Text style={styles.metaText}>Remember me</Text>
+        </View>
+        <Text style={styles.orangeLink}>Forgot?</Text>
+      </View>
 
-      {errors.root && (
-        <Text style={[styles.errorText, { marginBottom: 8 }]}>{errors.root.message}</Text>
-      )}
+      {errors.root ? <Text style={styles.rootError}>{errors.root.message}</Text> : null}
 
-      <Pressable
-        onPress={handleSubmit(onSubmit)}
-        disabled={isLoading}
-        style={({ pressed }) => [
-          styles.submitButton,
-          isLoading && { opacity: 0.6 },
-          pressed && !isLoading && { opacity: 0.8 },
-        ]}
-      >
-        {isLoading ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.submitText}>Log In</Text>
-        )}
-      </Pressable>
+      <PrimaryButton onPress={handleSubmit(onSubmit)} loading={isLoading}>
+        Sign in
+      </PrimaryButton>
 
-      <Pressable
-        onPress={() => router.push('/(auth)/register')}
-        style={styles.linkContainer}
-      >
-        <Text style={styles.linkText}>Don't have an account? Register</Text>
-      </Pressable>
+      <View style={styles.dividerRow}>
+        <View style={styles.divider} />
+        <Text style={styles.dividerText}>OR</Text>
+        <View style={styles.divider} />
+      </View>
+
+      <View style={styles.socialRow}>
+        <GhostButton style={styles.socialButton}>
+          Apple
+        </GhostButton>
+        <GhostButton style={styles.socialButton} onPress={handleGoogleSignIn}>
+          Google
+        </GhostButton>
+      </View>
+
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>New to RideTogether? </Text>
+        <Pressable onPress={() => router.push('/(auth)/register')}>
+          <Text style={styles.footerLink}>Create account</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
+    backgroundColor: rt.color.bg,
     flex: 1,
+    paddingBottom: 24,
+    paddingHorizontal: 24,
+    paddingTop: 58,
+  },
+  topBar: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 30,
+  },
+  header: {
+    gap: 9,
+    marginBottom: 30,
+  },
+  subcopy: {
+    color: rt.color.text2,
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  form: {
+    gap: 12,
+  },
+  formMeta: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 14,
+  },
+  rememberRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  checkBox: {
+    alignItems: 'center',
+    backgroundColor: rt.color.orange,
+    borderRadius: 5,
+    height: 18,
     justifyContent: 'center',
-    padding: 24,
-    backgroundColor: '#fff',
+    width: 18,
   },
-  heading: {
-    fontSize: 28,
-    fontWeight: '700',
-    marginBottom: 32,
-    color: '#11181C',
+  metaText: {
+    color: rt.color.text2,
+    fontSize: 13,
   },
-  field: {
+  orangeLink: {
+    color: rt.color.orange,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  rootError: {
+    color: rt.color.danger,
+    fontSize: 13,
+    marginTop: 14,
+  },
+  dividerRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    marginVertical: 24,
+  },
+  divider: {
+    backgroundColor: rt.color.line,
+    flex: 1,
+    height: 1,
+  },
+  dividerText: {
+    color: rt.color.text3,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
+  socialRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  socialButton: {
+    flex: 1,
+  },
+  footer: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  footerText: {
+    color: rt.color.text2,
+    fontSize: 13,
+  },
+  footerLink: {
+    color: rt.color.orange,
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  dividerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 24,
     marginBottom: 16,
   },
-  input: {
-    backgroundColor: '#F2F2F2',
-    borderColor: '#E0E0E0',
-    borderWidth: 1,
-    borderRadius: 8,
-    height: 48,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    color: '#11181C',
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#E0E0E0',
   },
-  errorText: {
-    color: '#DC2626',
-    fontSize: 12,
-    marginTop: 4,
-  },
-  submitButton: {
-    height: 48,
-    backgroundColor: '#0a7ea4',
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  linkContainer: {
-    marginTop: 24,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  linkText: {
-    color: '#0a7ea4',
-    fontSize: 16,
+  dividerLabel: {
+    fontSize: 14,
+    color: '#687076',
+    marginHorizontal: 16,
   },
 });
