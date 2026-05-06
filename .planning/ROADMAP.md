@@ -58,7 +58,10 @@ Plans:
   3. POST /auth/login with correct credentials returns a signed JWT
   4. POST /auth/login with wrong credentials returns a 401 response
   5. GET /auth/me with a valid Bearer token returns the authenticated user's profile; without a token returns 401
-**Plans**: TBD
+**Plans:** 2 plans
+Plans:
+- [x] 03-01-PLAN.md — Install auth packages, User schema, DTOs, AuthService, JwtStrategy, AuthModule, service unit tests
+- [x] 03-02-PLAN.md — AuthController, AppModule wiring, controller unit tests, e2e integration tests
 
 ### Phase 4: Mobile Auth Foundation
 **Goal**: The mobile app has a complete session layer — token stored securely, navigation guard active, Axios wired with auth headers, and no login flash on startup
@@ -120,7 +123,7 @@ Plans:
 |-------|-----------|----------------|--------|-----------|
 | 1 — Foundation | v1.0 | 5/5 | Complete | 2026-04-07 |
 | 2 — NestJS Upgrade | v1.1 | 2/2 | Complete | 2026-04-09 |
-| 3 — Backend Auth (Email/Password) | v1.1 | 0/0 | Not started | - |
+| 3 — Backend Auth (Email/Password) | v1.1 | 0/2 | Planned | - |
 | 4 — Mobile Auth Foundation | v1.1 | 0/0 | Not started | - |
 | 5 — Mobile Login, Register & Logout Screens | v1.1 | 0/0 | Not started | - |
 | 6 — Google Sign-In (Full Stack) | v1.1 | 0/0 | Not started | - |
@@ -128,5 +131,5 @@ Plans:
 
 ---
 
-*Last updated: 2026-04-08 — Phase 2 plans created (2 plans, 2 waves)*
+*Last updated: 2026-04-09 — Phase 3 plans created (2 plans, 2 waves)*
 *Full v1.0 phase details: `.planning/milestones/v1.0-ROADMAP.md`*

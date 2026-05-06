@@ -25,6 +25,7 @@ A cyclist can open the app, see rides happening nearby on a map, and join one �
 ### Validated
 
 - ✓ NestJS + MongoDB Atlas connected with geospatial schema in place — v1.0 (INFRA-02, INFRA-03; code-level; live Atlas verification pending developer setup)
+- ✓ User can register and log in with email/password — Phase 3 (AUTH-01, AUTH-02; unit-tested; live e2e pending Atlas credential reset)
 
 ### Active
 
@@ -104,4 +105,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-07 after v1.0 milestone*
+*Last updated: 2026-05-04 — Phase 3 complete (backend auth email/password)*

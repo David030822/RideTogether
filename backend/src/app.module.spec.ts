@@ -18,8 +18,9 @@ jest.mock('@nestjs/mongoose', () => {
     string,
     unknown
   >;
-  const { getConnectionToken } = actual as {
+  const { getConnectionToken, getModelToken } = actual as {
     getConnectionToken: () => string;
+    getModelToken: (name: string) => string;
   };
   const mockConnection = { readyState: 0 };
   const connectionToken = getConnectionToken();
@@ -33,10 +34,18 @@ jest.mock('@nestjs/mongoose', () => {
         providers: [{ provide: connectionToken, useValue: mockConnection }],
         exports: [connectionToken],
       }),
-      forFeature: jest.fn().mockReturnValue({
-        module: class MockMongooseFeatureModule {},
-        providers: [],
-        exports: [],
+      forFeature: jest.fn().mockImplementation((features: Array<{ name: string }>) => {
+        // Provide a mock model for each feature so modules like AuthModule
+        // that inject UserModel can resolve during test compilation
+        const providers = (features || []).map((f) => ({
+          provide: getModelToken(f.name),
+          useValue: { findOne: jest.fn(), findById: jest.fn(), create: jest.fn() },
+        }));
+        return {
+          module: class MockMongooseFeatureModule {},
+          providers,
+          exports: providers.map((p) => p.provide),
+        };
       }),
     },
   };
