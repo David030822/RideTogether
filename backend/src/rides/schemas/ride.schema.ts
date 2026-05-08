@@ -14,6 +14,8 @@ class GeoPoint {
   coordinates!: number[]; // [longitude, latitude] — longitude FIRST (GeoJSON spec)
 }
 
+export type RideType = 'ROAD' | 'GRAVEL' | 'MTB' | 'CASUAL';
+
 @Schema({ timestamps: true })
 export class Ride {
   @Prop({ required: true, trim: true })
@@ -22,20 +24,51 @@ export class Ride {
   @Prop({ required: true })
   date!: Date;
 
-  // GeoJSON Point — required for 2dsphere geospatial queries
   @Prop({ type: GeoPoint, required: true })
   location!: GeoPoint;
 
-  // Distance in km — optional, set by ride creator
+  @Prop({ trim: true })
+  locationName?: string;
+
   @Prop({ type: Number, min: 0 })
   distanceKm?: number;
+
+  @Prop({ enum: ['ROAD', 'GRAVEL', 'MTB', 'CASUAL'], default: 'ROAD' })
+  type!: RideType;
+
+  @Prop({ type: Number, min: 0 })
+  paceMinKph?: number;
+
+  @Prop({ type: Number, min: 0 })
+  paceMaxKph?: number;
+
+  @Prop({ type: Number, min: 1 })
+  maxRiders?: number;
+
+  @Prop({ trim: true })
+  description?: string;
 
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
   creatorId!: Types.ObjectId;
 
-  // participants array — $addToSet used for join to prevent duplicate entries
+  // $addToSet on join prevents duplicate entries
   @Prop({ type: [{ type: Types.ObjectId, ref: 'User' }], default: [] })
   participants!: Types.ObjectId[];
+
+  @Prop({ type: Number, min: 0 })
+  estimatedDurationMin?: number;
+
+  @Prop({ type: Boolean, default: false })
+  completed!: boolean;
+
+  @Prop({ type: Number, min: 0 })
+  actualDistanceKm?: number;
+
+  @Prop({ type: Number, min: 0 })
+  actualDurationMin?: number;
+
+  @Prop({ type: Number, min: 0 })
+  avgSpeedKph?: number;
 }
 
 export const RideSchema = SchemaFactory.createForClass(Ride);
