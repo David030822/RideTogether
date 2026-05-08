@@ -1,0 +1,70 @@
+export type RideType = 'ROAD' | 'GRAVEL' | 'MTB' | 'CASUAL';
+
+export interface RideUser {
+  _id: string;
+  name: string;
+  email: string;
+}
+
+export interface Ride {
+  _id: string;
+  title: string;
+  date: string;
+  location: { type: 'Point'; coordinates: [number, number] };
+  locationName?: string;
+  distanceKm?: number;
+  type: RideType;
+  paceMinKph?: number;
+  paceMaxKph?: number;
+  maxRiders?: number;
+  description?: string;
+  creatorId: RideUser | string;
+  participants: (RideUser | string)[];
+  estimatedDurationMin?: number;
+  completed?: boolean;
+  actualDistanceKm?: number;
+  actualDurationMin?: number;
+  avgSpeedKph?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateRidePayload {
+  title: string;
+  date: string;
+  lat: number;
+  lng: number;
+  locationName?: string;
+  distanceKm?: number;
+  type?: RideType;
+  paceMinKph?: number;
+  paceMaxKph?: number;
+  maxRiders?: number;
+  description?: string;
+  estimatedDurationMin?: number;
+}
+
+export interface UpdateRidePayload {
+  title?: string;
+  date?: string;
+  lat?: number;
+  lng?: number;
+  locationName?: string;
+  distanceKm?: number;
+  type?: RideType;
+  paceMinKph?: number;
+  paceMaxKph?: number;
+  maxRiders?: number;
+  description?: string;
+  estimatedDurationMin?: number;
+}
+
+export interface CompleteRidePayload {
+  actualDistanceKm?: number;
+  actualDurationMin?: number;
+}
+
+export interface MyRidesResponse {
+  created: Ride[];
+  joined: Ride[];
+}

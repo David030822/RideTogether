@@ -1,12 +1,154 @@
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { Chip, Display, Label, MapPreview, PrimaryButton, rt } from '@/components/ridetogether-ui';
+import { createRide } from '@/src/api/rides';
+import type { RideType } from '@/src/types/ride';
+
+const RIDE_TYPES: RideType[] = ['ROAD', 'GRAVEL', 'MTB', 'CASUAL'];
+
+const PACE_PRESETS = [
+  { label: 'SOCIAL', min: 14, max: 18 },
+  { label: 'STEADY', min: 18, max: 24 },
+  { label: 'TEMPO', min: 24, max: 30 },
+  { label: 'RACE', min: 30, max: 40 },
+] as const;
+
+type PaceLabel = 'SOCIAL' | 'STEADY' | 'TEMPO' | 'RACE';
+type PickerMode = 'date' | 'time' | null;
+
+function defaultDate() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(6, 0, 0, 0);
+  return d;
+}
 
 export default function CreateRideScreen() {
+  const [title, setTitle] = useState('');
+  const [type, setType] = useState<RideType>('ROAD');
+  const [pace, setPace] = useState<PaceLabel>('TEMPO');
+  const [maxRiders, setMaxRiders] = useState(12);
+  const [distanceKm, setDistanceKm] = useState('');
+  const [date, setDate] = useState<Date>(defaultDate);
+  const [pickerMode, setPickerMode] = useState<PickerMode>(null);
+  const [location, setLocation] = useState<{ lat: number; lng: number; name: string } | null>(null);
+  const [locationQuery, setLocationQuery] = useState('');
+  const [duration, setDuration] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleLocationSearch() {
+    if (!locationQuery.trim()) return;
+    setSearching(true);
+    try {
+      const results = await Location.geocodeAsync(locationQuery.trim());
+      if (!results.length) { Alert.alert('Not found', 'No location found for that address.'); return; }
+      const { latitude, longitude } = results[0];
+      const rev = await Location.reverseGeocodeAsync({ latitude, longitude });
+      const place = rev[0];
+      const name = [place?.name, place?.city, place?.region].filter(Boolean).join(', ');
+      setLocation({ lat: latitude, lng: longitude, name: name || locationQuery.trim() });
+    } catch {
+      Alert.alert('Error', 'Could not search that location.');
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function handleUseCurrentLocation() {
+    setSearching(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') { Alert.alert('Permission denied', 'Location access is needed.'); return; }
+      const pos = await Location.getCurrentPositionAsync({});
+      const rev = await Location.reverseGeocodeAsync(pos.coords);
+      const place = rev[0];
+      const name = [place?.name, place?.city].filter(Boolean).join(', ');
+      const resolvedName = name || 'Current location';
+      setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude, name: resolvedName });
+      setLocationQuery(resolvedName);
+    } catch {
+      Alert.alert('Error', 'Could not get current location.');
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  const pacePreset = PACE_PRESETS.find((p) => p.label === pace)!;
+
+  function onPickerChange(event: DateTimePickerEvent, selected?: Date) {
+    if (Platform.OS === 'android') setPickerMode(null);
+    if (event.type === 'dismissed') { setPickerMode(null); return; }
+    if (!selected) return;
+    if (pickerMode === 'date') {
+      const merged = new Date(selected);
+      merged.setHours(date.getHours(), date.getMinutes(), 0, 0);
+      setDate(merged);
+      // on iOS stay open; on Android auto-closes
+      if (Platform.OS === 'android') setPickerMode(null);
+    } else {
+      const merged = new Date(date);
+      merged.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
+      setDate(merged);
+      if (Platform.OS === 'android') setPickerMode(null);
+    }
+  }
+
+  const handleSubmit = async () => {
+    if (!title.trim()) { Alert.alert('Missing title', 'Enter a ride title.'); return; }
+    if (!location) { Alert.alert('Location required', 'Waiting for location. Try again.'); return; }
+    const parsedDist = distanceKm ? parseFloat(distanceKm) : undefined;
+    if (distanceKm && (isNaN(parsedDist!) || parsedDist! <= 0)) {
+      Alert.alert('Invalid distance', 'Enter a positive number.');
+      return;
+    }
+    const parsedDuration = duration ? parseHHMM(duration) : undefined;
+    if (duration && parsedDuration === null) {
+      Alert.alert('Invalid duration', 'Use HH:MM format, e.g. 01:30');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await createRide({
+        title: title.trim(),
+        date: date.toISOString(),
+        lat: location.lat,
+        lng: location.lng,
+        locationName: location.name,
+        type,
+        paceMinKph: pacePreset.min,
+        paceMaxKph: pacePreset.max,
+        maxRiders,
+        distanceKm: parsedDist,
+        estimatedDurationMin: parsedDuration ?? undefined,
+      });
+      router.replace('/(tabs)/rides');
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Something went wrong.';
+      Alert.alert('Error', String(msg));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <View style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.topBar}>
           <Pressable onPress={() => router.back()} style={styles.circleButton}>
             <MaterialIcons name="close" size={21} color={rt.color.text} />
@@ -18,108 +160,232 @@ export default function CreateRideScreen() {
         <Display size="medium">Plan a ride.</Display>
         <Text style={styles.subcopy}>Set the pace and place. Riders nearby will see it instantly.</Text>
 
+        {/* Title */}
         <Label style={styles.fieldLabel}>Ride title</Label>
-        <Text style={styles.bigInput}>Sunrise tempo loop</Text>
+        <TextInput
+          style={styles.bigInput}
+          placeholder="e.g. Sunrise tempo loop"
+          placeholderTextColor={rt.color.text3}
+          value={title}
+          onChangeText={setTitle}
+          returnKeyType="done"
+        />
         <View style={styles.orangeRule} />
 
+        {/* Type */}
         <Label style={styles.fieldLabel}>Type</Label>
         <View style={styles.typeRow}>
-          <View style={styles.typeActive}><Text style={styles.typeActiveText}>ROAD</Text></View>
-          <View style={styles.type}><Text style={styles.typeText}>GRAVEL</Text></View>
-          <View style={styles.type}><Text style={styles.typeText}>MTB</Text></View>
-          <View style={styles.type}><Text style={styles.typeText}>CASUAL</Text></View>
+          {RIDE_TYPES.map((t) => (
+            <TouchableOpacity key={t} style={t === type ? styles.typeActive : styles.type} onPress={() => setType(t)}>
+              <Text style={t === type ? styles.typeActiveText : styles.typeText}>{t}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
 
+        {/* Location */}
         <Label style={styles.fieldLabel}>Start / meeting point</Label>
-        <View style={styles.locationCard}>
-          <View style={styles.iconTile}>
-            <MaterialIcons name="place" size={20} color={rt.color.orangeDeep} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.locationTitle}>Brandenburger Tor</Text>
-            <Text style={styles.locationSub}>Pariser Platz, 10117 Berlin</Text>
-          </View>
-          <Text style={styles.changeText}>Change</Text>
+        <View style={styles.locationSearchRow}>
+          <TextInput
+            style={styles.locationInput}
+            placeholder="Search address…"
+            placeholderTextColor={rt.color.text3}
+            value={locationQuery}
+            onChangeText={setLocationQuery}
+            onSubmitEditing={handleLocationSearch}
+            returnKeyType="search"
+          />
+          <TouchableOpacity style={styles.searchBtn} onPress={handleLocationSearch} disabled={searching}>
+            {searching
+              ? <ActivityIndicator size="small" color={rt.color.white} />
+              : <MaterialIcons name="search" size={18} color={rt.color.white} />}
+          </TouchableOpacity>
         </View>
+        <TouchableOpacity style={styles.currentLocLink} onPress={handleUseCurrentLocation} disabled={searching}>
+          <MaterialIcons name="my-location" size={14} color={rt.color.orange} />
+          <Text style={styles.currentLocText}>Use current location</Text>
+        </TouchableOpacity>
+        {location && (
+          <View style={styles.locationCard}>
+            <View style={styles.iconTile}>
+              <MaterialIcons name="place" size={20} color={rt.color.orangeDeep} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.locationTitle}>{location.name}</Text>
+              <Text style={styles.locationSub}>{location.lat.toFixed(4)}, {location.lng.toFixed(4)}</Text>
+            </View>
+          </View>
+        )}
         <View style={styles.mapCard}>
           <MapPreview compact />
         </View>
 
+        {/* Date + Time */}
         <View style={styles.twoCol}>
           <View style={{ flex: 1 }}>
             <Label style={styles.smallLabel}>Date</Label>
-            <InfoCard icon="event" title="Wed 15" sub="tomorrow" />
+            <TouchableOpacity style={styles.infoCard} onPress={() => setPickerMode('date')}>
+              <MaterialIcons name="event" size={19} color={rt.color.orange} />
+              <View>
+                <Text style={styles.infoTitle}>{formatDate(date)}</Text>
+                <Text style={styles.infoSub}>{isToday(date) ? 'today' : isTomorrow(date) ? 'tomorrow' : formatDayDiff(date)}</Text>
+              </View>
+            </TouchableOpacity>
           </View>
           <View style={{ flex: 1 }}>
             <Label style={styles.smallLabel}>Time</Label>
-            <InfoCard icon="schedule" title="06:00" sub="sunrise" />
+            <TouchableOpacity style={styles.infoCard} onPress={() => setPickerMode('time')}>
+              <MaterialIcons name="schedule" size={19} color={rt.color.orange} />
+              <View>
+                <Text style={styles.infoTitle}>{formatTime(date)}</Text>
+                <Text style={styles.infoSub}>start</Text>
+              </View>
+            </TouchableOpacity>
           </View>
         </View>
 
+        {/* Inline picker — iOS shows inline, Android shows modal via state */}
+        {pickerMode !== null && (
+          <View style={styles.pickerWrap}>
+            <DateTimePicker
+              value={date}
+              mode={pickerMode}
+              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+              minimumDate={new Date()}
+              onChange={onPickerChange}
+              style={Platform.OS === 'ios' ? styles.iosPicker : undefined}
+              themeVariant="light"
+            />
+            {Platform.OS === 'ios' && (
+              <TouchableOpacity onPress={() => setPickerMode(null)} style={styles.pickerDone}>
+                <Text style={styles.pickerDoneText}>Done</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {/* Distance */}
+        <Label style={styles.fieldLabel}>Distance (km)</Label>
+        <View style={styles.distanceCard}>
+          <MaterialIcons name="straighten" size={20} color={rt.color.text2} />
+          <TextInput
+            style={styles.distanceInput}
+            placeholder="e.g. 45"
+            placeholderTextColor={rt.color.text3}
+            keyboardType="decimal-pad"
+            value={distanceKm}
+            onChangeText={setDistanceKm}
+            returnKeyType="done"
+          />
+          <Text style={styles.distanceUnit}>km</Text>
+        </View>
+
+        {/* Duration */}
+        <Label style={styles.fieldLabel}>Estimated duration</Label>
+        <View style={styles.distanceCard}>
+          <MaterialIcons name="timer" size={20} color={rt.color.text2} />
+          <TextInput
+            style={styles.distanceInput}
+            placeholder="HH:MM"
+            placeholderTextColor={rt.color.text3}
+            value={duration}
+            onChangeText={(t) => setDuration(formatDurationInput(t))}
+            keyboardType="numbers-and-punctuation"
+            maxLength={5}
+            returnKeyType="done"
+          />
+        </View>
+
+        {/* Pace */}
         <Label style={styles.fieldLabel}>Pace</Label>
         <View style={styles.paceCard}>
           <View style={styles.paceHeader}>
-            <Text style={styles.paceValue}>24-28<Text style={styles.paceUnit}> km/h</Text></Text>
-            <Chip tone="orange">Tempo</Chip>
+            <Text style={styles.paceValue}>
+              {pacePreset.min}–{pacePreset.max}
+              <Text style={styles.paceUnit}> km/h</Text>
+            </Text>
+            <Chip tone="orange">{pace}</Chip>
           </View>
-          <View style={styles.sliderTrack}>
-            <View style={styles.sliderFill} />
-            <View style={[styles.sliderKnob, { left: '38%' }]} />
-            <View style={[styles.sliderKnob, { left: '68%' }]} />
-          </View>
-          <View style={styles.sliderLabels}>
-            <Text style={styles.sliderLabel}>SOCIAL</Text>
-            <Text style={styles.sliderLabel}>STEADY</Text>
-            <Text style={styles.sliderLabel}>TEMPO</Text>
-            <Text style={styles.sliderLabel}>RACE</Text>
+          <View style={styles.paceRow}>
+            {PACE_PRESETS.map((p) => (
+              <TouchableOpacity
+                key={p.label}
+                style={[styles.paceOption, p.label === pace && styles.paceOptionActive]}
+                onPress={() => setPace(p.label as PaceLabel)}
+              >
+                <Text style={[styles.sliderLabel, p.label === pace && styles.sliderLabelActive]}>
+                  {p.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
         </View>
 
+        {/* Max riders */}
         <Label style={styles.fieldLabel}>Max riders</Label>
         <View style={styles.capacityCard}>
           <MaterialIcons name="groups" size={20} color={rt.color.text2} />
-          <Text style={styles.capacity}>12</Text>
+          <Text style={styles.capacity}>{maxRiders}</Text>
           <View style={{ flex: 1 }} />
-          <View style={styles.stepperLight}><Text style={styles.stepperText}>-</Text></View>
-          <View style={styles.stepperDark}><Text style={styles.stepperDarkText}>+</Text></View>
+          <TouchableOpacity style={styles.stepperLight} onPress={() => setMaxRiders((n) => Math.max(2, n - 1))}>
+            <Text style={styles.stepperText}>−</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.stepperDark} onPress={() => setMaxRiders((n) => Math.min(100, n + 1))}>
+            <Text style={styles.stepperDarkText}>+</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
 
       <View style={styles.fixedCta}>
-        <PrimaryButton onPress={() => router.push('/(tabs)/rides')}>Publish ride</PrimaryButton>
+        <PrimaryButton onPress={handleSubmit} disabled={submitting}>
+          {submitting ? 'Publishing…' : 'Publish ride'}
+        </PrimaryButton>
       </View>
     </View>
   );
 }
 
-function InfoCard({ icon, title, sub }: { icon: keyof typeof MaterialIcons.glyphMap; title: string; sub: string }) {
-  return (
-    <View style={styles.infoCard}>
-      <MaterialIcons name={icon} size={19} color={rt.color.orange} />
-      <View>
-        <Text style={styles.infoTitle}>{title}</Text>
-        <Text style={styles.infoSub}>{sub}</Text>
-      </View>
-    </View>
-  );
+function parseHHMM(str: string): number | null {
+  const parts = str.split(':');
+  if (parts.length !== 2) return null;
+  const h = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  if (isNaN(h) || isNaN(m) || m < 0 || m > 59 || h < 0) return null;
+  return h * 60 + m;
+}
+
+function formatDurationInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+}
+
+function formatDate(d: Date) {
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function formatTime(d: Date) {
+  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function isToday(d: Date) {
+  return d.toDateString() === new Date().toDateString();
+}
+
+function isTomorrow(d: Date) {
+  const tom = new Date();
+  tom.setDate(tom.getDate() + 1);
+  return d.toDateString() === tom.toDateString();
+}
+
+function formatDayDiff(d: Date) {
+  const diff = Math.round((d.getTime() - Date.now()) / 86400000);
+  return `in ${diff} days`;
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    backgroundColor: rt.color.bg,
-    flex: 1,
-  },
-  content: {
-    paddingBottom: 120,
-    paddingHorizontal: 18,
-    paddingTop: 56,
-  },
-  topBar: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-  },
+  screen: { backgroundColor: rt.color.bg, flex: 1 },
+  content: { paddingBottom: 120, paddingHorizontal: 18, paddingTop: 56 },
+  topBar: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
   circleButton: {
     alignItems: 'center',
     backgroundColor: rt.color.surface,
@@ -130,42 +396,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 42,
   },
-  subcopy: {
-    color: rt.color.text2,
-    fontSize: 13,
-    lineHeight: 19,
-    marginBottom: 24,
-    marginTop: 6,
-  },
-  fieldLabel: {
-    marginBottom: 8,
-    marginTop: 22,
-  },
-  smallLabel: {
-    marginBottom: 8,
-  },
-  bigInput: {
-    color: rt.color.text,
-    fontSize: 26,
-    fontWeight: '900',
-  },
-  orangeRule: {
-    backgroundColor: rt.color.orange,
-    height: 2,
-    marginTop: 5,
-    width: 60,
-  },
-  typeRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  typeActive: {
-    alignItems: 'center',
-    backgroundColor: rt.color.ink,
-    borderRadius: 10,
-    flex: 1,
-    paddingVertical: 12,
-  },
+  subcopy: { color: rt.color.text2, fontSize: 13, lineHeight: 19, marginBottom: 24, marginTop: 6 },
+  fieldLabel: { marginBottom: 8, marginTop: 22 },
+  smallLabel: { marginBottom: 8 },
+  bigInput: { color: rt.color.text, fontSize: 26, fontWeight: '900', paddingVertical: 0 },
+  orangeRule: { backgroundColor: rt.color.orange, height: 2, marginTop: 5, width: 60 },
+  typeRow: { flexDirection: 'row', gap: 8 },
+  typeActive: { alignItems: 'center', backgroundColor: rt.color.ink, borderRadius: 10, flex: 1, paddingVertical: 12 },
   type: {
     alignItems: 'center',
     backgroundColor: rt.color.surface,
@@ -175,16 +412,40 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
   },
-  typeActiveText: {
-    color: rt.color.white,
-    fontSize: 11,
-    fontWeight: '900',
+  typeActiveText: { color: rt.color.white, fontSize: 11, fontWeight: '900' },
+  typeText: { color: rt.color.text, fontSize: 11, fontWeight: '900' },
+  locationSearchRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
   },
-  typeText: {
+  locationInput: {
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 12,
+    borderWidth: 1.5,
     color: rt.color.text,
-    fontSize: 11,
-    fontWeight: '900',
+    flex: 1,
+    fontSize: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
+  searchBtn: {
+    alignItems: 'center',
+    backgroundColor: rt.color.orange,
+    borderRadius: 12,
+    height: 48,
+    justifyContent: 'center',
+    width: 48,
+  },
+  currentLocLink: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 5,
+    marginBottom: 10,
+    marginTop: 8,
+  },
+  currentLocText: { color: rt.color.orange, fontSize: 12, fontWeight: '800' },
   locationCard: {
     alignItems: 'center',
     backgroundColor: rt.color.surface,
@@ -195,42 +456,11 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 14,
   },
-  iconTile: {
-    alignItems: 'center',
-    backgroundColor: rt.color.orangeSoft,
-    borderRadius: 10,
-    height: 40,
-    justifyContent: 'center',
-    width: 40,
-  },
-  locationTitle: {
-    color: rt.color.text,
-    fontSize: 14,
-    fontWeight: '900',
-  },
-  locationSub: {
-    color: rt.color.text2,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  changeText: {
-    color: rt.color.orange,
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  mapCard: {
-    borderColor: rt.color.line,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    height: 110,
-    marginTop: 8,
-    overflow: 'hidden',
-  },
-  twoCol: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
+  iconTile: { alignItems: 'center', backgroundColor: rt.color.orangeSoft, borderRadius: 10, height: 40, justifyContent: 'center', width: 40 },
+  locationTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
+  locationSub: { color: rt.color.text2, fontSize: 12, marginTop: 2 },
+  mapCard: { borderColor: rt.color.line, borderRadius: 14, borderWidth: 1.5, height: 110, marginTop: 8, overflow: 'hidden' },
+  twoCol: { flexDirection: 'row', gap: 10, marginTop: 16 },
   infoCard: {
     alignItems: 'center',
     backgroundColor: rt.color.surface,
@@ -241,72 +471,53 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 14,
   },
-  infoTitle: {
-    color: rt.color.text,
-    fontSize: 14,
-    fontWeight: '900',
-  },
-  infoSub: {
-    color: rt.color.text3,
-    fontSize: 11,
-  },
-  paceCard: {
+  infoTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
+  infoSub: { color: rt.color.text3, fontSize: 11 },
+  pickerWrap: {
     backgroundColor: rt.color.surface,
     borderColor: rt.color.line,
     borderRadius: 14,
     borderWidth: 1.5,
-    padding: 14,
+    marginTop: 10,
+    overflow: 'hidden',
   },
-  paceHeader: {
+  iosPicker: { height: 180 },
+  pickerDone: {
     alignItems: 'center',
+    borderTopColor: rt.color.line,
+    borderTopWidth: 1,
+    paddingVertical: 12,
+  },
+  pickerDoneText: { color: rt.color.orange, fontSize: 15, fontWeight: '900' },
+  distanceCard: {
+    alignItems: 'center',
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 14,
+    borderWidth: 1.5,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 13,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  paceValue: {
-    color: rt.color.orange,
-    fontSize: 22,
-    fontWeight: '900',
-  },
-  paceUnit: {
-    color: rt.color.text3,
-    fontSize: 11,
-  },
-  sliderTrack: {
-    backgroundColor: rt.color.line,
-    borderRadius: 999,
-    height: 6,
-    position: 'relative',
-  },
-  sliderFill: {
-    backgroundColor: rt.color.orange,
-    borderRadius: 999,
-    height: '100%',
-    left: '40%',
-    position: 'absolute',
-    right: '30%',
-  },
-  sliderKnob: {
-    backgroundColor: rt.color.white,
-    borderColor: rt.color.orange,
+  distanceInput: { color: rt.color.text, flex: 1, fontSize: 22, fontWeight: '900' },
+  distanceUnit: { color: rt.color.text3, fontSize: 13, fontWeight: '700' },
+  paceCard: { backgroundColor: rt.color.surface, borderColor: rt.color.line, borderRadius: 14, borderWidth: 1.5, padding: 14 },
+  paceHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 13 },
+  paceValue: { color: rt.color.orange, fontSize: 22, fontWeight: '900' },
+  paceUnit: { color: rt.color.text3, fontSize: 11 },
+  paceRow: { flexDirection: 'row', gap: 6 },
+  paceOption: {
+    alignItems: 'center',
+    borderColor: rt.color.line,
     borderRadius: 8,
-    borderWidth: 3,
-    height: 16,
-    marginLeft: -8,
-    position: 'absolute',
-    top: -5,
-    width: 16,
+    borderWidth: 1.5,
+    flex: 1,
+    paddingVertical: 8,
   },
-  sliderLabels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 9,
-  },
-  sliderLabel: {
-    color: rt.color.text3,
-    fontSize: 10,
-    fontWeight: '800',
-  },
+  paceOptionActive: { backgroundColor: rt.color.ink, borderColor: rt.color.ink },
+  sliderLabel: { color: rt.color.text3, fontSize: 10, fontWeight: '800' },
+  sliderLabelActive: { color: rt.color.white },
   capacityCard: {
     alignItems: 'center',
     backgroundColor: rt.color.surface,
@@ -317,36 +528,11 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 14,
   },
-  capacity: {
-    color: rt.color.text,
-    fontSize: 22,
-    fontWeight: '900',
-  },
-  stepperLight: {
-    alignItems: 'center',
-    borderColor: rt.color.line,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    height: 32,
-    justifyContent: 'center',
-    width: 32,
-  },
-  stepperDark: {
-    alignItems: 'center',
-    backgroundColor: rt.color.ink,
-    borderRadius: 8,
-    height: 32,
-    justifyContent: 'center',
-    width: 32,
-  },
-  stepperText: {
-    color: rt.color.text2,
-    fontSize: 18,
-  },
-  stepperDarkText: {
-    color: rt.color.white,
-    fontSize: 18,
-  },
+  capacity: { color: rt.color.text, fontSize: 22, fontWeight: '900' },
+  stepperLight: { alignItems: 'center', borderColor: rt.color.line, borderRadius: 8, borderWidth: 1.5, height: 32, justifyContent: 'center', width: 32 },
+  stepperDark: { alignItems: 'center', backgroundColor: rt.color.ink, borderRadius: 8, height: 32, justifyContent: 'center', width: 32 },
+  stepperText: { color: rt.color.text2, fontSize: 18 },
+  stepperDarkText: { color: rt.color.white, fontSize: 18 },
   fixedCta: {
     backgroundColor: rt.color.surface,
     borderTopColor: rt.color.line,

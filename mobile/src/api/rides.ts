@@ -1,0 +1,53 @@
+import { apiClient } from './client';
+import type { CompleteRidePayload, CreateRidePayload, MyRidesResponse, Ride, UpdateRidePayload } from '../types/ride';
+
+export async function createRide(payload: CreateRidePayload): Promise<Ride> {
+  const { data } = await apiClient.post<Ride>('/rides', payload);
+  return data;
+}
+
+export async function getNearbyRides(
+  lat: number,
+  lng: number,
+  radiusKm = 50,
+  filters?: { date?: string; type?: string },
+): Promise<Ride[]> {
+  const { data } = await apiClient.get<Ride[]>('/rides/nearby', {
+    params: { lat, lng, radiusKm, ...filters },
+  });
+  return data;
+}
+
+export async function getMyRides(): Promise<MyRidesResponse> {
+  const { data } = await apiClient.get<MyRidesResponse>('/rides/my');
+  return data;
+}
+
+export async function getRide(id: string): Promise<Ride> {
+  const { data } = await apiClient.get<Ride>(`/rides/${id}`);
+  return data;
+}
+
+export async function joinRide(id: string): Promise<Ride> {
+  const { data } = await apiClient.post<Ride>(`/rides/${id}/join`);
+  return data;
+}
+
+export async function leaveRide(id: string): Promise<Ride> {
+  const { data } = await apiClient.delete<Ride>(`/rides/${id}/join`);
+  return data;
+}
+
+export async function updateRide(id: string, payload: UpdateRidePayload): Promise<Ride> {
+  const { data } = await apiClient.patch<Ride>(`/rides/${id}`, payload);
+  return data;
+}
+
+export async function completeRide(id: string, payload: CompleteRidePayload): Promise<Ride> {
+  const { data } = await apiClient.patch<Ride>(`/rides/${id}/complete`, payload);
+  return data;
+}
+
+export async function deleteRide(id: string): Promise<void> {
+  await apiClient.delete(`/rides/${id}`);
+}
