@@ -32,6 +32,3 @@ yarn-error.log*
 .vscode/
 .idea/
 
-# Mobile secrets (committed separately or via EAS env)
-google-services.json
-GoogleService-Info.plist

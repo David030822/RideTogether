@@ -34,9 +34,6 @@ yarn-error.*
 .env*.local
 .env
 
-# secrets / firebase
-google-services.json
-GoogleService-Info.plist
 
 # typescript
 *.tsbuildinfo
