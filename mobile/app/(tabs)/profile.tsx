@@ -1,21 +1,41 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useFocusEffect } from '@react-navigation/native';
 import { jwtDecode } from 'jwt-decode';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar, Chip, Label, Logo, StatTile, rt } from '@/components/ridetogether-ui';
+import { getMyRides } from '@/src/api/rides';
 import { useSession } from '@/src/context/AuthContext';
 
 type JwtPayload = { email?: string; name?: string };
 
 export default function ProfileScreen() {
   const { token, signOut } = useSession();
+  const [stats, setStats] = useState({ totalKm: 0, rideCount: 0, buddies: 0 });
+
+  useFocusEffect(
+    useCallback(() => {
+      getMyRides()
+        .then(({ created, joined }) => {
+          const all = [...created, ...joined];
+          const completed = all.filter((r) => r.completed);
+          const totalKm = completed.reduce((sum, r) => sum + (r.actualDistanceKm ?? r.distanceKm ?? 0), 0);
+          const buddies = new Set(
+            all.flatMap((r) => r.participants.map((p) => (typeof p === 'object' ? p._id : p))),
+          ).size;
+          setStats({ totalKm: Math.round(totalKm), rideCount: all.length, buddies });
+        })
+        .catch(() => {});
+    }, []),
+  );
 
   let email = '';
-  let name = 'Alex Marchand';
+  let name = '';
   if (token) {
     try {
       const payload = jwtDecode<JwtPayload>(token);
       email = payload.email ?? '';
-      name = payload.name || email.split('@')[0] || name;
+      name = payload.name || email.split('@')[0] || '';
     } catch {
       email = '';
     }
@@ -57,9 +77,9 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.stats}>
-          <StatTile value="847" unit="km" label="This season" />
-          <StatTile value="4.9" unit="*" label="34 ratings" />
-          <StatTile value="32" label="Ride buddies" />
+          <StatTile value={String(stats.totalKm)} unit="km" label="This season" />
+          <StatTile value={String(stats.rideCount)} label="Total rides" />
+          <StatTile value={String(stats.buddies)} label="Ride buddies" />
         </View>
 
         <Label style={styles.sectionLabel}>My bike</Label>

@@ -1,78 +1,155 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as Location from 'expo-location';
+import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import {
-  Avatar,
-  Chip,
-  Display,
-  Field,
-  Label,
-  LiveBadge,
-  RideCard,
-  rides,
-  rt,
-} from '@/components/ridetogether-ui';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Avatar, Chip, Display, Field, Label, LiveBadge, RideCard, rt } from '@/components/ridetogether-ui';
+import { getNearbyRides } from '@/src/api/rides';
+import { useSession } from '@/src/context/AuthContext';
+import type { Ride, RideUser } from '@/src/types/ride';
 
 export default function DiscoveryScreen() {
+  const { token } = useSession();
+  const [rides, setRides] = useState<Ride[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [cityName, setCityName] = useState('Nearby');
+  const [search, setSearch] = useState('');
+  const [activeType, setActiveType] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadRides();
+    }, []),
+  );
+
+  async function loadRides() {
+    setLoading(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      let lat = 52.52;
+      let lng = 13.405;
+
+      if (status === 'granted') {
+        const pos = await Location.getCurrentPositionAsync({});
+        lat = pos.coords.latitude;
+        lng = pos.coords.longitude;
+        const rev = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+        if (rev[0]?.city) setCityName(rev[0].city);
+      }
+
+      const data = await getNearbyRides(lat, lng, 50);
+      setRides(data);
+    } catch {
+      // silently show empty state
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const today = new Date();
+  const dateLabel = today.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase();
+
+  const myUserId = token ? parseUserId(token) : null;
+  const cutoff = new Date(today.getTime() + 30 * 60 * 1000);
+
+  const filtered = rides.filter((r) => {
+    if (new Date(r.date) < cutoff) return false;
+    if (activeType && r.type !== activeType) return false;
+    if (search && !r.title.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
+  const upcomingToday = filtered.filter((r) => {
+    const d = new Date(r.date);
+    return d.toDateString() === today.toDateString();
+  });
+
+  const todayCount = upcomingToday.length || filtered.length;
+
+  const otherRides = myUserId
+    ? filtered.filter((r) => {
+        const cid = typeof r.creatorId === 'object' ? (r.creatorId as RideUser)._id : r.creatorId;
+        return cid !== myUserId;
+      })
+    : filtered;
+
+  const displayRides = otherRides.slice(0, 10);
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.topBar}>
         <View>
-          <Text style={styles.dateText}>TUESDAY / 14 MAY</Text>
+          <Text style={styles.dateText}>{dateLabel}</Text>
           <View style={styles.locationRow}>
-            <Text style={styles.location}>Berlin</Text>
+            <Text style={styles.location}>{cityName}</Text>
             <MaterialIcons name="keyboard-arrow-down" size={22} color={rt.color.text} />
           </View>
         </View>
         <View style={styles.actionRow}>
           <Pressable style={styles.bellButton}>
             <MaterialIcons name="notifications-none" size={20} color={rt.color.text} />
-            <View style={styles.notificationDot} />
           </Pressable>
-          <Avatar size={40} seed={1} initials="AM" />
+          <Avatar size={40} seed={1} initials="ME" />
         </View>
       </View>
 
       <View style={styles.hero}>
         <View style={styles.heroStripes}>
-          {Array.from({ length: 9 }).map((_, index) => (
-            <View key={index} style={styles.heroStripe} />
-          ))}
+          {Array.from({ length: 9 }).map((_, i) => <View key={i} style={styles.heroStripe} />)}
         </View>
-        <LiveBadge>3 LIVE</LiveBadge>
-        <View style={styles.heroTitle}>
-          <Display light>3 rides</Display>
-          <Display light style={styles.heroMuted}>near you</Display>
-          <Display style={styles.heroOrange}>today.</Display>
-        </View>
-        <View style={styles.heroFooter}>
-          <Text style={styles.heroCopy}>
-            Closest one starts in <Text style={styles.neonText}>4h 12m</Text> and is 2.4 km from you.
-          </Text>
-          <Pressable style={styles.heroButton}>
-            <Text style={styles.heroButtonText}>See all</Text>
-          </Pressable>
-        </View>
+        {loading ? (
+          <ActivityIndicator color={rt.color.neon} style={{ marginTop: 20 }} />
+        ) : (
+          <>
+            {todayCount > 0 && <LiveBadge>{todayCount} LIVE</LiveBadge>}
+            <View style={styles.heroTitle}>
+              <Display light>{otherRides.length} rides</Display>
+              <Display light style={styles.heroMuted}>near you</Display>
+              <Display style={styles.heroOrange}>today.</Display>
+            </View>
+            {rides.length > 0 && (
+              <View style={styles.heroFooter}>
+                <Text style={styles.heroCopy}>
+                  Closest starts{' '}
+                  <Text style={styles.neonText}>
+                    {formatRelativeDate(rides[0]?.date)}
+                  </Text>
+                </Text>
+                <Pressable style={styles.heroButton}>
+                  <Text style={styles.heroButtonText}>See all</Text>
+                </Pressable>
+              </View>
+            )}
+          </>
+        )}
       </View>
 
       <View style={styles.searchRow}>
         <View style={{ flex: 1 }}>
-          <Field icon="search" placeholder="Search rides, riders, places" />
+          <Field icon="search" placeholder="Search rides, riders, places" value={search} onChangeText={setSearch} />
         </View>
-        <Pressable style={styles.filterButton}>
-          <MaterialIcons name="tune" size={20} color={rt.color.text} />
-          <View style={styles.filterBadge}>
-            <Text style={styles.filterBadgeText}>2</Text>
-          </View>
-        </Pressable>
+        {activeType && (
+          <Pressable style={styles.filterButton} onPress={() => setActiveType(null)}>
+            <MaterialIcons name="tune" size={20} color={rt.color.orange} />
+            <View style={styles.filterBadge}>
+              <Text style={styles.filterBadgeText}>1</Text>
+            </View>
+          </Pressable>
+        )}
+        {!activeType && (
+          <Pressable style={styles.filterButton}>
+            <MaterialIcons name="tune" size={20} color={rt.color.text} />
+          </Pressable>
+        )}
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        <Chip tone="ink">Within 50 km</Chip>
-        <Chip tone="ink">Today</Chip>
-        <Chip>Road</Chip>
-        <Chip>Gravel</Chip>
-        <Chip>Casual</Chip>
+        {(['ROAD', 'GRAVEL', 'MTB', 'CASUAL'] as const).map((t) => (
+          <Pressable key={t} onPress={() => setActiveType(activeType === t ? null : t)}>
+            <Chip tone={activeType === t ? 'ink' : 'line'}>{t}</Chip>
+          </Pressable>
+        ))}
       </ScrollView>
 
       <View style={styles.sectionHeader}>
@@ -80,57 +157,93 @@ export default function DiscoveryScreen() {
         <Text style={styles.sectionLink}>All</Text>
       </View>
 
-      <View style={styles.cards}>
-        {rides.slice(0, 3).map((ride, index) => (
-          <RideCard
-            key={ride.title}
-            ride={ride}
-            large={index === 0}
-            onPress={() => router.push('/ride-detail')}
-          />
-        ))}
-      </View>
+      {loading ? (
+        <ActivityIndicator color={rt.color.orange} style={{ marginTop: 24 }} />
+      ) : displayRides.length === 0 ? (
+        <View style={styles.emptyState}>
+          <MaterialIcons name="directions-bike" size={40} color={rt.color.text3} />
+          <Text style={styles.emptyText}>No rides nearby yet.</Text>
+          <Text style={styles.emptyHint}>Be the first — tap + to create one.</Text>
+        </View>
+      ) : (
+        <View style={styles.cards}>
+          {displayRides.map((ride, index) => (
+            <RideCard
+              key={ride._id}
+              ride={rideToCardProps(ride)}
+              large={index === 0}
+              isJoined={myUserId
+                ? ride.participants.some((p) => {
+                    const pid = typeof p === 'object' ? (p as RideUser)._id : p;
+                    return pid === myUserId;
+                  })
+                : false}
+              onPress={() => router.push({ pathname: '/ride-detail', params: { id: ride._id } })}
+            />
+          ))}
+        </View>
+      )}
     </ScrollView>
   );
 }
 
+function parseUserId(token: string): string | null {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    return payload.sub as string;
+  } catch {
+    return null;
+  }
+}
+
+function rideToCardProps(ride: Ride) {
+  const paceStr = ride.paceMinKph && ride.paceMaxKph
+    ? `${ride.paceMinKph}–${ride.paceMaxKph} km/h`
+    : '—';
+  const d = new Date(ride.date);
+  return {
+    seed: Math.abs(ride._id.charCodeAt(0) % 6),
+    title: ride.title,
+    location: ride.locationName ?? '—',
+    distance: '—',
+    km: ride.distanceKm ?? 0,
+    elev: 0,
+    pace: paceStr,
+    time: formatTime(ride.date),
+    date: d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
+    joined: ride.participants.length,
+    cap: ride.maxRiders ?? 99,
+    type: ride.type,
+    live: isToday(ride.date),
+  };
+}
+
+function formatTime(iso: string) {
+  return new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function isToday(iso: string) {
+  return new Date(iso).toDateString() === new Date().toDateString();
+}
+
+function formatRelativeDate(iso?: string) {
+  if (!iso) return 'soon';
+  const d = new Date(iso);
+  const now = new Date();
+  const diffH = Math.round((d.getTime() - now.getTime()) / 3600000);
+  if (diffH < 0) return 'soon';
+  if (diffH < 24) return `in ${diffH}h`;
+  return `in ${Math.round(diffH / 24)}d`;
+}
+
 const styles = StyleSheet.create({
-  screen: {
-    backgroundColor: rt.color.bg,
-    flex: 1,
-  },
-  content: {
-    paddingBottom: 24,
-    paddingHorizontal: 18,
-    paddingTop: 56,
-  },
-  topBar: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-  },
-  dateText: {
-    color: rt.color.text3,
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  locationRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    marginTop: 2,
-  },
-  location: {
-    color: rt.color.text,
-    fontSize: 24,
-    fontWeight: '900',
-  },
-  actionRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 8,
-  },
+  screen: { backgroundColor: rt.color.bg, flex: 1 },
+  content: { paddingBottom: 24, paddingHorizontal: 18, paddingTop: 56 },
+  topBar: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
+  dateText: { color: rt.color.text3, fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
+  locationRow: { alignItems: 'center', flexDirection: 'row', marginTop: 2 },
+  location: { color: rt.color.text, fontSize: 24, fontWeight: '900' },
+  actionRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   bellButton: {
     alignItems: 'center',
     backgroundColor: rt.color.surface,
@@ -139,24 +252,13 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     height: 40,
     justifyContent: 'center',
-    position: 'relative',
     width: 40,
-  },
-  notificationDot: {
-    backgroundColor: rt.color.orange,
-    borderColor: rt.color.surface,
-    borderRadius: 4,
-    borderWidth: 2,
-    height: 9,
-    position: 'absolute',
-    right: 9,
-    top: 8,
-    width: 9,
   },
   hero: {
     backgroundColor: rt.color.ink,
     borderRadius: 24,
     marginBottom: 18,
+    minHeight: 140,
     overflow: 'hidden',
     padding: 20,
     position: 'relative',
@@ -172,52 +274,16 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '24deg' }],
     width: 140,
   },
-  heroStripe: {
-    backgroundColor: rt.color.orange,
-    width: 5,
-  },
-  heroTitle: {
-    marginTop: 12,
-  },
-  heroMuted: {
-    color: 'rgba(255,255,255,0.66)',
-  },
-  heroOrange: {
-    color: rt.color.orange,
-  },
-  heroFooter: {
-    alignItems: 'flex-end',
-    flexDirection: 'row',
-    gap: 12,
-    justifyContent: 'space-between',
-    marginTop: 14,
-  },
-  heroCopy: {
-    color: 'rgba(255,255,255,0.66)',
-    flex: 1,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  neonText: {
-    color: rt.color.neon,
-    fontWeight: '900',
-  },
-  heroButton: {
-    backgroundColor: rt.color.orange,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-  },
-  heroButtonText: {
-    color: rt.color.white,
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  searchRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 14,
-  },
+  heroStripe: { backgroundColor: rt.color.orange, width: 5 },
+  heroTitle: { marginTop: 12 },
+  heroMuted: { color: 'rgba(255,255,255,0.66)' },
+  heroOrange: { color: rt.color.orange },
+  heroFooter: { alignItems: 'flex-end', flexDirection: 'row', gap: 12, justifyContent: 'space-between', marginTop: 14 },
+  heroCopy: { color: 'rgba(255,255,255,0.66)', flex: 1, fontSize: 13, lineHeight: 19 },
+  neonText: { color: rt.color.neon, fontWeight: '900' },
+  heroButton: { backgroundColor: rt.color.orange, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 11 },
+  heroButtonText: { color: rt.color.white, fontSize: 13, fontWeight: '900' },
+  searchRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   filterButton: {
     alignItems: 'center',
     backgroundColor: rt.color.surface,
@@ -242,28 +308,12 @@ const styles = StyleSheet.create({
     top: -5,
     width: 18,
   },
-  filterBadgeText: {
-    color: rt.color.white,
-    fontSize: 9,
-    fontWeight: '900',
-  },
-  chips: {
-    gap: 8,
-    paddingBottom: 16,
-  },
-  sectionHeader: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-    marginTop: 2,
-  },
-  sectionLink: {
-    color: rt.color.orange,
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  cards: {
-    gap: 14,
-  },
+  filterBadgeText: { color: rt.color.white, fontSize: 9, fontWeight: '900' },
+  chips: { gap: 8, paddingBottom: 16 },
+  sectionHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12, marginTop: 2 },
+  sectionLink: { color: rt.color.orange, fontSize: 12, fontWeight: '900' },
+  cards: { gap: 14 },
+  emptyState: { alignItems: 'center', gap: 8, paddingTop: 48 },
+  emptyText: { color: rt.color.text2, fontSize: 16, fontWeight: '900' },
+  emptyHint: { color: rt.color.text3, fontSize: 13 },
 });

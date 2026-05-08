@@ -363,7 +363,7 @@ export function AvatarStack({ count = 3, size = 24 }: { count?: number; size?: n
   );
 }
 
-export function RideCard({ ride, large = false, onPress }: { ride: (typeof rides)[number]; large?: boolean; onPress?: () => void }) {
+export function RideCard({ ride, large = false, isJoined = false, onPress }: { ride: (typeof rides)[number]; large?: boolean; isJoined?: boolean; onPress?: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.rideCard, pressed && styles.pressed]}>
       <View style={{ height: large ? 160 : 120 }}>
@@ -402,9 +402,9 @@ export function RideCard({ ride, large = false, onPress }: { ride: (typeof rides
               <Text style={styles.metaStrong}>{ride.joined}</Text> / {ride.cap} riders
             </Text>
           </View>
-          <View style={styles.joinPill}>
-            <Text style={styles.joinPillText}>JOIN</Text>
-            <MaterialIcons name="arrow-forward" size={13} color={rt.color.neon} />
+          <View style={[styles.joinPill, isJoined && styles.joinPillDetails]}>
+            <Text style={[styles.joinPillText, isJoined && styles.joinPillDetailsText]}>{isJoined ? 'DETAILS' : 'JOIN'}</Text>
+            <MaterialIcons name={isJoined ? 'chevron-right' : 'arrow-forward'} size={13} color={isJoined ? rt.color.text2 : rt.color.neon} />
           </View>
         </View>
       </View>
@@ -833,6 +833,14 @@ const styles = StyleSheet.create({
     color: rt.color.white,
     fontSize: 12,
     fontWeight: '900',
+  },
+  joinPillDetails: {
+    backgroundColor: rt.color.surface2,
+    borderColor: rt.color.line,
+    borderWidth: 1,
+  },
+  joinPillDetailsText: {
+    color: rt.color.text2,
   },
   joinArrow: {
     color: rt.color.neon,
