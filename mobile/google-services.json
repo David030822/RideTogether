@@ -1,1 +1,46 @@
-{"installed":{"client_id":"74622726194-aeapdqdo2g78u04aqkqbck76h3r0b42q.apps.googleusercontent.com","project_id":"ridetogether-495711","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token","auth_provider_x509_cert_url":"https://www.googleapis.com/oauth2/v1/certs"}}
+{
+  "project_info": {
+    "project_number": "74622726194",
+    "project_id": "ridetogether-495711",
+    "storage_bucket": "ridetogether-495711.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:74622726194:android:ab3f720591c945b38bcc2b",
+        "android_client_info": {
+          "package_name": "com.ridetogether.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "74622726194-qrvlf261qne8npfo7jvah4bgkbjfhmjk.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAXYXeOnv7K1JjExsu9lzaycXjQEeBC1sE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "74622726194-qrvlf261qne8npfo7jvah4bgkbjfhmjk.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "74622726194-cicah1u0rhrgjh9fmoo9cbs14gciap4i.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.ridetogether.app"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
