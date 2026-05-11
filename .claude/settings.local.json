@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Skill(gsd-execute-phase)",
+      "Skill(gsd-discuss-phase)"
+    ]
+  }
+}
