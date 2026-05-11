@@ -7,6 +7,7 @@ import MapView, { Marker, PROVIDER_DEFAULT, Region } from 'react-native-maps';
 import { Chip, PhotoBlock, rt } from '@/components/ridetogether-ui';
 import { getNearbyRides } from '@/src/api/rides';
 import type { Ride } from '@/src/types/ride';
+import { isRideFinished } from '@/src/utils/ride';
 
 const DEFAULT_REGION: Region = {
   latitude: 52.52,
@@ -52,7 +53,11 @@ export default function MapScreen() {
     }
   }
 
-  const filtered = rides.filter((r) => !activeType || r.type === activeType);
+  const filtered = rides.filter((r) => {
+    if (isRideFinished(r)) return false;
+    if (activeType && r.type !== activeType) return false;
+    return true;
+  });
 
   function recenter() {
     mapRef.current?.animateToRegion(region, 600);

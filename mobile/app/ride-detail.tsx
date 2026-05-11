@@ -94,7 +94,7 @@ export default function RideDetailScreen() {
     : false;
   const isCreator = creator?._id === myUserId;
   const estimatedEnd = new Date(new Date(ride.date).getTime() + (ride.estimatedDurationMin ?? 0) * 60000);
-  const canComplete = isCreator && !ride.completed && new Date() >= estimatedEnd;
+  const canComplete = (isCreator || isParticipant) && !ride.completed && new Date() >= estimatedEnd;
   const spotsLeft = ride.maxRiders ? ride.maxRiders - ride.participants.length : null;
   const isFull = ride.maxRiders ? ride.participants.length >= ride.maxRiders : false;
   const today = new Date(ride.date).toDateString() === new Date().toDateString();
@@ -247,75 +247,85 @@ export default function RideDetailScreen() {
         </View>
       </ScrollView>
 
-      {isCreator ? (
-        <View style={[styles.fixedCta, completing && styles.fixedCtaExpanded]}>
-          {completing ? (
-            <>
-              <Text style={styles.completePanelTitle}>Actual ride data</Text>
-              <View style={styles.completePanelRow}>
-                <View style={{ flex: 1 }}>
-                  <Label style={{ marginBottom: 6 }}>Distance (km)</Label>
-                  <TextInput
-                    style={styles.completeInput}
-                    placeholder={ride.distanceKm ? String(ride.distanceKm) : 'km'}
-                    placeholderTextColor={rt.color.text3}
-                    keyboardType="decimal-pad"
-                    value={actualDist}
-                    onChangeText={setActualDist}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Label style={{ marginBottom: 6 }}>Duration</Label>
-                  <TextInput
-                    style={styles.completeInput}
-                    placeholder={ride.estimatedDurationMin ? minsToHHMM(ride.estimatedDurationMin) : 'HH:MM'}
-                    placeholderTextColor={rt.color.text3}
-                    value={actualDur}
-                    onChangeText={(t) => setActualDur(formatDurationInput(t))}
-                    maxLength={5}
-                  />
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                <GhostButton style={{ flex: 1 }} onPress={() => setCompleting(false)}>Cancel</GhostButton>
-                <PrimaryButton style={{ flex: 1 }} onPress={handleComplete} disabled={submittingComplete}>
-                  {submittingComplete ? '…' : 'Confirm'}
-                </PrimaryButton>
-              </View>
-            </>
-          ) : ride.completed ? (
-            <>
-              <View style={{ flex: 1 }}>
-                <Label color={rt.color.neon}>Completed</Label>
-                <Text style={styles.spots}>
-                  {ride.avgSpeedKph
-                    ? <>{ride.avgSpeedKph} <Text style={styles.spotsSub}>km/h avg</Text></>
-                    : 'Done'}
-                </Text>
-              </View>
-              <PrimaryButton style={{ flex: 1.3 }} onPress={() => router.push({ pathname: '/edit-ride', params: { id: ride._id } })}>
-                Edit ride
-              </PrimaryButton>
-            </>
-          ) : (
-            <>
-              <View style={{ flex: 1 }}>
-                <Label color={rt.color.orange}>Hosting</Label>
-                <Text style={styles.spots}>
-                  {ride.participants.length}
-                  {ride.maxRiders ? <Text style={styles.spotsSub}> / {ride.maxRiders} riders</Text> : <Text style={styles.spotsSub}> riders</Text>}
-                </Text>
-              </View>
-              <View style={{ flex: 1.3, gap: 8 }}>
-                {canComplete && (
-                  <PrimaryButton onPress={() => setCompleting(true)}>Mark complete</PrimaryButton>
-                )}
-                <PrimaryButton dark={canComplete} onPress={() => router.push({ pathname: '/edit-ride', params: { id: ride._id } })}>
-                  Edit ride
-                </PrimaryButton>
-              </View>
-            </>
+      {completing ? (
+        <View style={[styles.fixedCta, styles.fixedCtaExpanded]}>
+          <Text style={styles.completePanelTitle}>Actual ride data</Text>
+          <View style={styles.completePanelRow}>
+            <View style={{ flex: 1 }}>
+              <Label style={{ marginBottom: 6 }}>Distance (km)</Label>
+              <TextInput
+                style={styles.completeInput}
+                placeholder={ride.distanceKm ? String(ride.distanceKm) : 'km'}
+                placeholderTextColor={rt.color.text3}
+                keyboardType="decimal-pad"
+                value={actualDist}
+                onChangeText={setActualDist}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Label style={{ marginBottom: 6 }}>Duration</Label>
+              <TextInput
+                style={styles.completeInput}
+                placeholder={ride.estimatedDurationMin ? minsToHHMM(ride.estimatedDurationMin) : 'HH:MM'}
+                placeholderTextColor={rt.color.text3}
+                value={actualDur}
+                onChangeText={(t) => setActualDur(formatDurationInput(t))}
+                maxLength={5}
+              />
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+            <GhostButton style={{ flex: 1 }} onPress={() => setCompleting(false)}>Cancel</GhostButton>
+            <PrimaryButton style={{ flex: 1 }} onPress={handleComplete} disabled={submittingComplete}>
+              {submittingComplete ? '…' : 'Confirm'}
+            </PrimaryButton>
+          </View>
+        </View>
+      ) : ride.completed ? (
+        <View style={styles.fixedCta}>
+          <View style={{ flex: 1 }}>
+            <Label color={rt.color.neon}>Completed</Label>
+            <Text style={styles.spots}>
+              {ride.avgSpeedKph
+                ? <>{ride.avgSpeedKph} <Text style={styles.spotsSub}>km/h avg</Text></>
+                : 'Done'}
+            </Text>
+          </View>
+          {isCreator && (
+            <PrimaryButton style={{ flex: 1.3 }} onPress={() => router.push({ pathname: '/edit-ride', params: { id: ride._id } })}>
+              Edit ride
+            </PrimaryButton>
           )}
+        </View>
+      ) : isCreator ? (
+        <View style={styles.fixedCta}>
+          <View style={{ flex: 1 }}>
+            <Label color={rt.color.orange}>Hosting</Label>
+            <Text style={styles.spots}>
+              {ride.participants.length}
+              {ride.maxRiders ? <Text style={styles.spotsSub}> / {ride.maxRiders} riders</Text> : <Text style={styles.spotsSub}> riders</Text>}
+            </Text>
+          </View>
+          <View style={{ flex: 1.3, gap: 8 }}>
+            {canComplete && (
+              <PrimaryButton onPress={() => setCompleting(true)}>Mark complete</PrimaryButton>
+            )}
+            <PrimaryButton dark={canComplete} onPress={() => router.push({ pathname: '/edit-ride', params: { id: ride._id } })}>
+              Edit ride
+            </PrimaryButton>
+          </View>
+        </View>
+      ) : canComplete ? (
+        <View style={styles.fixedCta}>
+          <View style={{ flex: 1 }}>
+            <Label color={rt.color.neon}>Ride ended</Label>
+            <Text style={styles.spots}>
+              Joined <Text style={styles.spotsSub}>· not marked</Text>
+            </Text>
+          </View>
+          <PrimaryButton style={{ flex: 1.3 }} onPress={() => setCompleting(true)}>
+            Mark complete
+          </PrimaryButton>
         </View>
       ) : (
         <View style={styles.fixedCta}>

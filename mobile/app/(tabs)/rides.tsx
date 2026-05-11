@@ -28,7 +28,12 @@ export default function MyRidesScreen() {
   const past = [
     ...data.joined.filter((r) => new Date(r.date) < now),
     ...data.created.filter((r) => new Date(r.date) < now),
-  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  ].sort((a, b) => {
+    const aUnmarked = !a.completed ? 1 : 0;
+    const bUnmarked = !b.completed ? 1 : 0;
+    if (aUnmarked !== bUnmarked) return bUnmarked - aUnmarked;
+    return new Date(b.date).getTime() - new Date(a.date).getTime();
+  });
 
   const totalRides = data.created.length + data.joined.length;
   const totalKm = [...data.created, ...data.joined].reduce((sum, r) => sum + (r.distanceKm ?? 0), 0);
@@ -119,6 +124,9 @@ export default function MyRidesScreen() {
                         {isHosting ? 'HOSTING' : 'JOINED'}
                       </Chip>
                       <Chip style={styles.tinyChip}>{ride.type}</Chip>
+                      {tab === 'past' && !ride.completed && (
+                        <Chip tone="ink" style={styles.tinyChip}>NOT MARKED</Chip>
+                      )}
                     </View>
                     <Text style={styles.rideTitle}>{ride.title}</Text>
                     <Text style={styles.rideMeta}>

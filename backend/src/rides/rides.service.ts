@@ -140,8 +140,10 @@ export class RidesService {
   async completeRide(rideId: string, userId: string, dto: CompleteRideDto): Promise<RideDocument> {
     const ride = await this.rideModel.findById(rideId).exec();
     if (!ride) throw new NotFoundException('Ride not found');
-    if (ride.creatorId.toString() !== userId) {
-      throw new ForbiddenException('Only the creator can mark this ride as completed');
+    const isCreator = ride.creatorId.toString() === userId;
+    const isParticipant = ride.participants.some((p) => p.toString() === userId);
+    if (!isCreator && !isParticipant) {
+      throw new ForbiddenException('Only the host or a joined rider can mark this ride as completed');
     }
 
     const estimatedEnd = new Date(ride.date.getTime() + (ride.estimatedDurationMin ?? 0) * 60000);
