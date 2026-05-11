@@ -10,16 +10,22 @@
     "newArchEnabled": true,
     "android": {
       "package": "com.ridetogether.app",
-      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundColor": "#ffffff"
+      },
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyAS3UZagVcixDAqXzu5Y_W_8bPT33HXnjM"
+        }
       }
     },
     "ios": {
       "bundleIdentifier": "com.ridetogether.app",
       "supportsTablet": false,
-      "googleServicesFile": "./GoogleService-Info.plist"
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "web": {
       "output": "static",
@@ -38,8 +44,7 @@
       ],
       "expo-web-browser",
       "expo-secure-store",
-      "@react-native-community/datetimepicker",
-      "@react-native-google-signin/google-signin"
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true
