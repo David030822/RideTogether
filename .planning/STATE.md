@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Authentication and Social Login
-status: executing
-last_updated: "2026-05-06T13:14:01.555Z"
-last_activity: 2026-05-06 -- Phase 06 execution started
+status: paused
+last_updated: "2026-05-11T00:00:00.000Z"
+last_activity: 2026-05-11 -- Phase 06 and 07 deferred (Google + Apple Sign-In cut from v1.1 MVP). Maps fix in progress.
 progress:
-  total_phases: 6
+  total_phases: 5
   completed_phases: 4
-  total_plans: 15
+  total_plans: 13
   completed_plans: 11
-  percent: 73
+  percent: 85
 ---
 
 # RideTogether — Project State
@@ -20,22 +20,22 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-07)
 
 **Core value:** A cyclist opens the app, sees rides happening nearby on a map, and joins one — in under a minute.
-**Current focus:** Phase 06 — google-sign-in-full-stack
+**Current focus:** Maps fix (post-Phase 06 deferral). Google + Apple Sign-In cut from v1.1 MVP.
 
 ---
 
 ## Current Position
 
-Phase: 06 (google-sign-in-full-stack) — EXECUTING
-Plan: 1 of 4
-Status: Executing Phase 06
-Last activity: 2026-05-06 -- Phase 06 execution started
+Phase: 06 — DEFERRED (2026-05-11)
+Phase: 07 — DEFERRED (2026-05-11)
+Status: Paused on v1.1. Email/password auth (Phase 03) covers MVP scope. Active work: Maps Android API key wiring + Expo Go restoration.
+Last activity: 2026-05-11 -- Deferred Phase 06 + 07; rolled back Google Sign-In native plugin; added Google Maps Android API key to mobile/app.json
 
 ---
 
 ## Current Status
 
-**Milestone:** v1.1 Authentication and Social Login — in progress (Phase 2/7 complete)
+**Milestone:** v1.1 Authentication and Social Login — scoped down. Phases 6 and 7 deferred. Email/password login is sole auth path for v1.1.
 **Previous:** v1.0 Foundation shipped 2026-04-07
 
 ---
@@ -49,8 +49,8 @@ Last activity: 2026-05-06 -- Phase 06 execution started
 | 3 | Backend Auth (Email/Password) | ○ Pending | — |
 | 4 | Mobile Auth Foundation | ✓ Complete | 2026-05-05 |
 | 5 | Mobile Login, Register & Logout Screens | ○ Pending | — |
-| 6 | Google Sign-In (Full Stack) | ○ Pending | — |
-| 7 | Apple Sign-In (Full Stack) | ○ Pending | — |
+| 6 | Google Sign-In (Full Stack) | ⏸ Deferred | 2026-05-11 |
+| 7 | Apple Sign-In (Full Stack) | ⏸ Deferred | 2026-05-11 |
 
 ---
 
@@ -77,17 +77,19 @@ Last activity: 2026-05-06 -- Phase 06 execution started
 
 ## Key Decisions Pending
 
-- Hosting platform: Railway vs Fly.io — decide before Phase 7 (later milestone)
-- Google OAuth SHA-1 fingerprints — must be registered before Phase 6 implementation
-- Apple Developer account — required before Phase 7; can defer Phase 7 if unavailable
-- `google-auth-library` version pin — verify Railway/Render Node.js runtime version before Phase 6
+- Hosting platform: Railway vs Fly.io — decide before deployment milestone
+- Maps Android API key: created and wired (`AIzaSy...HXnjM`). Operator must confirm "Maps SDK for Android" enabled in Cloud Console project `ridetogether-495711` and key restrictions allow Maps SDK Android.
+- Phase 06 / 07 (Google/Apple Sign-In): deferred. Resume when EAS dev build workflow is required.
 
 ---
 
 ## Open Tech Debt
 
 - `mobile/app/index.tsx` — missing root navigation entry point; Phase 4 must add auth-aware redirect via Stack.Protected
+- `mobile/google-services.json`, `mobile/GoogleService-Info.plist` retained on disk (Phase 06 deferral) — unused; safe to leave for future resume
+- Stub `handleGoogleSignIn` handlers + buttons in `login.tsx` and `register.tsx` are no-ops post-deferral; revisit when Phase 06 resumes
+- `backend/.env` `GOOGLE_CLIENT_ID` retained but unused post-deferral
 
 ---
 
-*Last updated: 2026-04-09 — Phase 2 NestJS Upgrade complete and verified*
+*Last updated: 2026-05-11 — Phase 06 and 07 deferred; Google Sign-In native plugin rolled back; Maps Android API key wired in app.json*

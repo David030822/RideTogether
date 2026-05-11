@@ -28,8 +28,8 @@
 - [ ] **Phase 3 — Backend Auth (Email/Password)**: POST /auth/register and POST /auth/login return signed JWTs; JwtAuthGuard protects routes; User schema supports multi-provider from day one
 - [x] **Phase 4 — Mobile Auth Foundation**: SessionProvider with SecureStore-backed token persistence; Stack.Protected navigation guard; Axios interceptors; splash screen held during token restore
 - [ ] **Phase 5 — Mobile Login, Register & Logout Screens**: Login and register screens wire to backend email/password endpoints; logout clears token and returns to auth stack
-- [ ] **Phase 6 — Google Sign-In (Full Stack)**: Backend POST /auth/google verifies Google idToken and issues app JWT; Google Sign-In button works on Android and iOS in an EAS dev build
-- [ ] **Phase 7 — Apple Sign-In (Full Stack)**: Backend POST /auth/apple verifies identityToken with nonce; Apple Sign-In button works on iOS physical device in an EAS dev build
+- [~] **Phase 6 — Google Sign-In (Full Stack)** — DEFERRED 2026-05-11 (cut from v1.1 MVP scope; partial native config in history, code rolled back, see 06-03-SUMMARY.md)
+- [~] **Phase 7 — Apple Sign-In (Full Stack)** — DEFERRED 2026-05-11 (depends on Phase 6; cut from v1.1 MVP scope)
 
 ---
 
@@ -102,20 +102,23 @@ Plans:
 - [x] 05-03-PLAN.md — Manual UAT checkpoint validating all 5 Phase 5 ROADMAP success criteria on simulator/device
 **UI hint**: yes
 
-### Phase 6: Google Sign-In (Full Stack)
-**Goal**: Users can sign in with their Google account on Android and iOS; the backend verifies the Google token and issues an app JWT
+### Phase 6: Google Sign-In (Full Stack) — DEFERRED 2026-05-11
+**Status**: DEFERRED — cut from v1.1 MVP scope. Operator hit Google Cloud SHA-1 / DEVELOPER_ERROR friction; native plugin broke Expo Go workflow. Email/password (Phase 03) covers MVP auth.
+**Resume requirements**: (1) resolve all 3 SHA-1 registrations in Android OAuth client, (2) switch dev workflow to EAS dev build, (3) re-add `@react-native-google-signin/google-signin` plugin + `expo-dev-client` + native imports rolled back in 06-03 deferral, (4) wire `handleGoogleSignIn` stubs to actual native call.
+**Artifacts retained**: 06-CONTEXT.md, 06-RESEARCH not present, 06-01..04-PLAN.md, 06-GOOGLE-CLOUD-CHECKLIST.md, google-services.json, GoogleService-Info.plist, backend/.env GOOGLE_CLIENT_ID. See 06-03-SUMMARY.md.
+**Goal (original)**: Users can sign in with their Google account on Android and iOS; the backend verifies the Google token and issues an app JWT
 **Depends on**: Phase 5
 **Requirements**: AUTH-03
-**Success Criteria** (what must be TRUE):
+**Original Success Criteria**:
   1. Tapping "Sign in with Google" on the login screen opens the native Google account picker
   2. Selecting a Google account completes sign-in and lands the user on the authenticated home screen
   3. A Google user signing in for the first time creates a new user document; subsequent sign-ins return the same user
   4. Google Sign-In works on a physical Android device built with EAS (not Expo Go)
   5. All three SHA-1 fingerprints (debug, EAS keystore, Expo Go) are registered and the build produces no DEVELOPER_ERROR code 10
-**Plans**: TBD
+**Plans**: 4 (01-02 executed, 03 partial+rolled back, 04 skipped — see SUMMARYs)
 **UI hint**: yes
 
-### Phase 7: Apple Sign-In (Full Stack)
+### Phase 7: Apple Sign-In (Full Stack) — DEFERRED 2026-05-11
 **Goal**: Users on iOS can sign in with their Apple ID; the backend verifies the identity token with nonce and issues an app JWT
 **Depends on**: Phase 6
 **Requirements**: AUTH-04
@@ -139,10 +142,10 @@ Plans:
 | 3 — Backend Auth (Email/Password) | v1.1 | 0/2 | Planned | - |
 | 4 — Mobile Auth Foundation | v1.1 | 3/3 | Complete | 2026-05-05 |
 | 5 — Mobile Login, Register & Logout Screens | v1.1 | 0/3 | Planned | - |
-| 6 — Google Sign-In (Full Stack) | v1.1 | 0/0 | Not started | - |
-| 7 — Apple Sign-In (Full Stack) | v1.1 | 0/0 | Not started | - |
+| 6 — Google Sign-In (Full Stack) | v1.1 | 2/4 | Deferred | 2026-05-11 |
+| 7 — Apple Sign-In (Full Stack) | v1.1 | 0/0 | Deferred | 2026-05-11 |
 
 ---
 
-*Last updated: 2026-05-05 — Phase 5 plans created (3 plans, 3 waves)*
+*Last updated: 2026-05-11 — Phases 6 and 7 deferred; Google/Apple Sign-In cut from v1.1 MVP. Email/password auth (Phase 03) covers MVP. Expo Go workflow restored.*
 *Full v1.0 phase details: `.planning/milestones/v1.0-ROADMAP.md`*
