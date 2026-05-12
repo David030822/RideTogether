@@ -15,7 +15,7 @@ import {
   StatTile,
   rt,
 } from '@/components/ridetogether-ui';
-import { completeRide, deleteRide, getRide, joinRide, leaveRide } from '@/src/api/rides';
+import { completeRide, deleteRide, getRide, joinRide, leaveRide, missRide } from '@/src/api/rides';
 import { useSession } from '@/src/context/AuthContext';
 import type { Ride, RideUser } from '@/src/types/ride';
 
@@ -94,10 +94,24 @@ export default function RideDetailScreen() {
     : false;
   const isCreator = creator?._id === myUserId;
   const estimatedEnd = new Date(new Date(ride.date).getTime() + (ride.estimatedDurationMin ?? 0) * 60000);
-  const canComplete = (isCreator || isParticipant) && !ride.completed && new Date() >= estimatedEnd;
+  const canComplete = (isCreator || isParticipant) && !ride.completed && !ride.missed && new Date() >= estimatedEnd;
   const spotsLeft = ride.maxRiders ? ride.maxRiders - ride.participants.length : null;
   const isFull = ride.maxRiders ? ride.participants.length >= ride.maxRiders : false;
   const today = new Date(ride.date).toDateString() === new Date().toDateString();
+
+  async function handleMissed() {
+    if (!id) return;
+    setJoining(true);
+    try {
+      const updated = await missRide(id);
+      setRide(updated);
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Something went wrong.';
+      Alert.alert('Error', String(msg));
+    } finally {
+      setJoining(false);
+    }
+  }
 
   async function handleJoinLeave() {
     if (!id) return;
@@ -157,6 +171,7 @@ export default function RideDetailScreen() {
             <View style={styles.badges}>
               {today && <LiveBadge>TODAY</LiveBadge>}
               {ride.completed && <LiveBadge>COMPLETED</LiveBadge>}
+              {ride.missed && <Chip tone="ink">MISSED</Chip>}
               <Chip tone="ink">{ride.type}</Chip>
             </View>
             <Text style={styles.title}>{ride.title}</Text>
@@ -297,6 +312,18 @@ export default function RideDetailScreen() {
             </PrimaryButton>
           )}
         </View>
+      ) : ride.missed ? (
+        <View style={styles.fixedCta}>
+          <View style={{ flex: 1 }}>
+            <Label color={rt.color.text2}>Missed</Label>
+            <Text style={styles.spots}>Skipped</Text>
+          </View>
+          {isCreator && (
+            <PrimaryButton style={{ flex: 1.3 }} onPress={() => router.push({ pathname: '/edit-ride', params: { id: ride._id } })}>
+              Edit ride
+            </PrimaryButton>
+          )}
+        </View>
       ) : isCreator ? (
         <View style={styles.fixedCta}>
           <View style={{ flex: 1 }}>
@@ -308,7 +335,16 @@ export default function RideDetailScreen() {
           </View>
           <View style={{ flex: 1.3, gap: 8 }}>
             {canComplete && (
-              <PrimaryButton onPress={() => setCompleting(true)}>Mark complete</PrimaryButton>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                <PrimaryButton style={{ flex: 1 }} onPress={() => setCompleting(true)}>Complete</PrimaryButton>
+                <Pressable
+                  onPress={handleMissed}
+                  disabled={joining}
+                  style={({ pressed }) => [styles.missButton, pressed && { opacity: 0.7 }, joining && { opacity: 0.6 }]}
+                >
+                  <Text style={styles.missButtonText}>Missed</Text>
+                </Pressable>
+              </View>
             )}
             <PrimaryButton dark={canComplete} onPress={() => router.push({ pathname: '/edit-ride', params: { id: ride._id } })}>
               Edit ride
@@ -323,9 +359,18 @@ export default function RideDetailScreen() {
               Joined <Text style={styles.spotsSub}>· not marked</Text>
             </Text>
           </View>
-          <PrimaryButton style={{ flex: 1.3 }} onPress={() => setCompleting(true)}>
-            Mark complete
-          </PrimaryButton>
+          <View style={{ flex: 1.3, flexDirection: 'row', gap: 6 }}>
+            <PrimaryButton style={{ flex: 1 }} onPress={() => setCompleting(true)}>
+              Complete
+            </PrimaryButton>
+            <Pressable
+              onPress={handleMissed}
+              disabled={joining}
+              style={({ pressed }) => [styles.missButton, pressed && { opacity: 0.7 }, joining && { opacity: 0.6 }]}
+            >
+              <Text style={styles.missButtonText}>Missed</Text>
+            </Pressable>
+          </View>
         </View>
       ) : (
         <View style={styles.fixedCta}>
@@ -464,4 +509,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
+  missButton: {
+    alignItems: 'center',
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    flex: 1,
+    height: 52,
+    justifyContent: 'center',
+  },
+  missButtonText: { color: rt.color.text2, fontSize: 13, fontWeight: '900' },
 });

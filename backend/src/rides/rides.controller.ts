@@ -62,6 +62,12 @@ export class RidesController {
     return this.ridesService.completeRide(id, req.user.userId, dto);
   }
 
+  @Patch(':id/miss')
+  @HttpCode(HttpStatus.OK)
+  missRide(@Param('id') id: string, @Request() req: { user: { userId: string } }) {
+    return this.ridesService.markMissed(id, req.user.userId);
+  }
+
   @Patch(':id')
   updateRide(@Param('id') id: string, @Request() req: { user: { userId: string } }, @Body() dto: UpdateRideDto) {
     return this.ridesService.updateRide(id, req.user.userId, dto);

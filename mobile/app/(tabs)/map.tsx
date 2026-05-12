@@ -1,9 +1,10 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useFocusEffect } from '@react-navigation/native';
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, PROVIDER_DEFAULT, Region } from 'react-native-maps';
+import MapView, { Circle, Marker, PROVIDER_DEFAULT, Region } from 'react-native-maps';
 import { Chip, PhotoBlock, rt } from '@/components/ridetogether-ui';
 import { getNearbyRides } from '@/src/api/rides';
 import type { Ride } from '@/src/types/ride';
@@ -16,19 +17,27 @@ const DEFAULT_REGION: Region = {
   longitudeDelta: 0.5,
 };
 
+const RADIUS_OPTIONS = [10, 25, 50, 100] as const;
+
 export default function MapScreen() {
+  const params = useLocalSearchParams<{ radiusKm?: string }>();
+  const initialRadius = clampRadius(parseInt(params.radiusKm ?? '50', 10));
   const [rides, setRides] = useState<Ride[]>([]);
   const [loading, setLoading] = useState(true);
   const [region, setRegion] = useState<Region>(DEFAULT_REGION);
   const [activeType, setActiveType] = useState<string | null>(null);
   const [selectedRide, setSelectedRide] = useState<Ride | null>(null);
+  const [radiusKm, setRadiusKm] = useState<number>(initialRadius);
+  const [userLoc, setUserLoc] = useState<{ lat: number; lng: number } | null>(null);
   const mapRef = useRef<MapView>(null);
 
-  useEffect(() => {
-    loadRides();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      loadRides(radiusKm);
+    }, [radiusKm]),
+  );
 
-  async function loadRides() {
+  async function loadRides(radius: number) {
     setLoading(true);
     try {
       let lat = DEFAULT_REGION.latitude;
@@ -39,12 +48,14 @@ export default function MapScreen() {
         const pos = await Location.getCurrentPositionAsync({});
         lat = pos.coords.latitude;
         lng = pos.coords.longitude;
-        const newRegion = { latitude: lat, longitude: lng, latitudeDelta: 0.5, longitudeDelta: 0.5 };
+        setUserLoc({ lat, lng });
+        const delta = Math.max(0.2, (radius / 50) * 0.5);
+        const newRegion = { latitude: lat, longitude: lng, latitudeDelta: delta, longitudeDelta: delta };
         setRegion(newRegion);
         mapRef.current?.animateToRegion(newRegion, 800);
       }
 
-      const data = await getNearbyRides(lat, lng, 50);
+      const data = await getNearbyRides(lat, lng, radius);
       setRides(data);
     } catch {
       // silently show empty state
@@ -56,8 +67,14 @@ export default function MapScreen() {
   const filtered = rides.filter((r) => {
     if (isRideFinished(r)) return false;
     if (activeType && r.type !== activeType) return false;
+    if (userLoc) {
+      const [lng, lat] = r.location.coordinates;
+      if (haversineKm(userLoc.lat, userLoc.lng, lat, lng) > radiusKm) return false;
+    }
     return true;
   });
+
+  const activeSelected = selectedRide && filtered.some((r) => r._id === selectedRide._id) ? selectedRide : null;
 
   function recenter() {
     mapRef.current?.animateToRegion(region, 600);
@@ -73,6 +90,15 @@ export default function MapScreen() {
         showsUserLocation
         showsMyLocationButton={false}
       >
+        {userLoc && (
+          <Circle
+            center={{ latitude: userLoc.lat, longitude: userLoc.lng }}
+            radius={radiusKm * 1000}
+            strokeColor="rgba(255,107,53,0.85)"
+            strokeWidth={2}
+            fillColor="rgba(255,107,53,0.08)"
+          />
+        )}
         {filtered.map((ride) => {
           const [lng, lat] = ride.location.coordinates;
           return (
@@ -95,9 +121,17 @@ export default function MapScreen() {
         </Pressable>
         <View style={styles.searchPill}>
           <MaterialIcons name="search" size={17} color={rt.color.text3} />
-          <Text style={styles.searchText}>50 km radius</Text>
+          <Text style={styles.searchText}>{radiusKm} km radius</Text>
           {loading && <ActivityIndicator size="small" color={rt.color.orange} />}
         </View>
+      </View>
+
+      <View style={styles.radiusPicker}>
+        {RADIUS_OPTIONS.map((r) => (
+          <Pressable key={r} onPress={() => setRadiusKm(r)} style={[styles.radiusChip, radiusKm === r && styles.radiusChipActive]}>
+            <Text style={[styles.radiusChipText, radiusKm === r && styles.radiusChipTextActive]}>{r}</Text>
+          </Pressable>
+        ))}
       </View>
 
       <View style={styles.floatChips}>
@@ -122,11 +156,13 @@ export default function MapScreen() {
           <Text onPress={() => router.push('/(tabs)/rides')} style={styles.sheetLink}>List view</Text>
         </View>
         <View style={styles.miniList}>
-          {(selectedRide ? [selectedRide, ...filtered.filter((r) => r._id !== selectedRide._id)] : filtered)
+          {filtered.length === 0 ? (
+            <Text style={styles.emptySheet}>No rides match these filters.</Text>
+          ) : (activeSelected ? [activeSelected, ...filtered.filter((r) => r._id !== activeSelected._id)] : filtered)
             .slice(0, 3)
             .map((ride) => {
               const [, lat2] = ride.location.coordinates;
-              const isSelected = selectedRide?._id === ride._id;
+              const isSelected = activeSelected?._id === ride._id;
               return (
                 <Pressable
                   key={ride._id}
@@ -162,6 +198,23 @@ function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
+function clampRadius(r: number): number {
+  if (!Number.isFinite(r)) return 50;
+  if (r <= 10) return 10;
+  if (r <= 25) return 25;
+  if (r <= 50) return 50;
+  return 100;
+}
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
 const styles = StyleSheet.create({
   screen: { backgroundColor: rt.color.bg, flex: 1 },
   map: { flex: 1 },
@@ -180,7 +233,23 @@ const styles = StyleSheet.create({
   circleButton: { alignItems: 'center', backgroundColor: rt.color.surface, borderRadius: 999, height: 44, justifyContent: 'center', width: 44 },
   searchPill: { alignItems: 'center', backgroundColor: rt.color.surface, borderRadius: 999, flex: 1, flexDirection: 'row', gap: 10, height: 44, paddingHorizontal: 16 },
   searchText: { color: rt.color.text2, flex: 1, fontSize: 13 },
-  floatChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, left: 16, position: 'absolute', right: 16, top: 112 },
+  floatChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, left: 16, position: 'absolute', right: 16, top: 160 },
+  radiusPicker: {
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    flexDirection: 'row',
+    gap: 4,
+    left: 16,
+    padding: 4,
+    position: 'absolute',
+    top: 112,
+  },
+  radiusChip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  radiusChipActive: { backgroundColor: rt.color.ink },
+  radiusChipText: { color: rt.color.text2, fontSize: 11, fontWeight: '900' },
+  radiusChipTextActive: { color: rt.color.white },
   recenter: { alignItems: 'center', backgroundColor: rt.color.surface, borderRadius: 999, bottom: 240, height: 44, justifyContent: 'center', position: 'absolute', right: 16, width: 44 },
   sheet: { backgroundColor: rt.color.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, bottom: 0, left: 0, paddingBottom: 24, paddingHorizontal: 18, paddingTop: 10, position: 'absolute', right: 0 },
   handle: { alignSelf: 'center', backgroundColor: rt.color.lineStrong, borderRadius: 999, height: 5, marginBottom: 14, width: 40 },
@@ -197,4 +266,5 @@ const styles = StyleSheet.create({
   liveText: { color: rt.color.neonDeep, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
   miniTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
   miniMeta: { color: rt.color.text2, fontSize: 11, marginTop: 2 },
+  emptySheet: { color: rt.color.text2, fontSize: 13, paddingVertical: 12, textAlign: 'center' },
 });

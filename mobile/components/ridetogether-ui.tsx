@@ -367,17 +367,23 @@ export function RideCard({ ride, large = false, isJoined = false, onPress }: { r
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.rideCard, pressed && styles.pressed]}>
       <View style={{ height: large ? 160 : 120 }}>
-        <PhotoBlock seed={ride.seed} label="52.5N / 13.4E" />
+        <PhotoBlock seed={ride.seed} />
         <View style={styles.cardBadgeRow}>
           {ride.live ? <LiveBadge>FILLING FAST</LiveBadge> : null}
           <Chip tone="ink">{ride.type}</Chip>
         </View>
-        <View style={styles.distancePill}>
-          <Text style={styles.distanceText}>{ride.distance} km away</Text>
-        </View>
+        {ride.distance && ride.distance !== '—' ? (
+          <View style={styles.distancePill}>
+            <Text style={styles.distanceText}>{ride.distance} km away</Text>
+          </View>
+        ) : null}
         <View style={styles.photoFooter}>
-          <Text style={styles.photoFooterText}>{ride.km} KM / {ride.elev} M UP</Text>
-          <Text style={styles.photoPace}>{ride.pace}</Text>
+          <Text style={styles.photoFooterText}>
+            {ride.km ? `${ride.km} KM` : ''}
+            {ride.km && ride.elev ? ' / ' : ''}
+            {ride.elev ? `${ride.elev} M UP` : ''}
+          </Text>
+          {ride.pace && ride.pace !== '—' ? <Text style={styles.photoPace}>{ride.pace}</Text> : null}
         </View>
       </View>
 

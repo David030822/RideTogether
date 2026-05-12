@@ -48,6 +48,11 @@ export async function completeRide(id: string, payload: CompleteRidePayload): Pr
   return data;
 }
 
+export async function missRide(id: string): Promise<Ride> {
+  const { data } = await apiClient.patch<Ride>(`/rides/${id}/miss`);
+  return data;
+}
+
 export async function deleteRide(id: string): Promise<void> {
   await apiClient.delete(`/rides/${id}`);
 }

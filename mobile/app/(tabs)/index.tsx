@@ -16,14 +16,15 @@ export default function DiscoveryScreen() {
   const [cityName, setCityName] = useState('Nearby');
   const [search, setSearch] = useState('');
   const [activeType, setActiveType] = useState<string | null>(null);
+  const [radiusKm, setRadiusKm] = useState(50);
 
   useFocusEffect(
     useCallback(() => {
-      loadRides();
-    }, []),
+      loadRides(radiusKm);
+    }, [radiusKm]),
   );
 
-  async function loadRides() {
+  async function loadRides(radius: number) {
     setLoading(true);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -38,7 +39,7 @@ export default function DiscoveryScreen() {
         if (rev[0]?.city) setCityName(rev[0].city);
       }
 
-      const data = await getNearbyRides(lat, lng, 50);
+      const data = await getNearbyRides(lat, lng, radius);
       setRides(data);
     } catch {
       // silently show empty state
@@ -60,19 +61,18 @@ export default function DiscoveryScreen() {
     return true;
   });
 
-  const upcomingToday = filtered.filter((r) => {
-    const d = new Date(r.date);
-    return d.toDateString() === today.toDateString();
-  });
-
-  const todayCount = upcomingToday.length || filtered.length;
-
-  const otherRides = myUserId
+  const otherRides = (myUserId
     ? filtered.filter((r) => {
         const cid = typeof r.creatorId === 'object' ? (r.creatorId as RideUser)._id : r.creatorId;
         return cid !== myUserId;
       })
-    : filtered;
+    : filtered
+  ).slice().sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  const closest = otherRides[0];
+  const bucket = closest ? rideBucket(new Date(closest.date), today) : null;
+  const bucketCount = bucket ? otherRides.filter((r) => rideBucket(new Date(r.date), today) === bucket).length : 0;
+  const todayCount = otherRides.filter((r) => rideBucket(new Date(r.date), today) === 'today').length;
 
   const displayRides = otherRides.slice(0, 10);
 
@@ -94,6 +94,17 @@ export default function DiscoveryScreen() {
         </View>
       </View>
 
+      <View style={styles.radiusRow}>
+        <Text style={styles.radiusLabel}>Radius</Text>
+        <View style={styles.radiusChips}>
+          {[10, 25, 50, 100].map((r) => (
+            <Pressable key={r} onPress={() => setRadiusKm(r)} style={[styles.radiusChip, radiusKm === r && styles.radiusChipActive]}>
+              <Text style={[styles.radiusChipText, radiusKm === r && styles.radiusChipTextActive]}>{r} km</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
       <View style={styles.hero}>
         <View style={styles.heroStripes}>
           {Array.from({ length: 9 }).map((_, i) => <View key={i} style={styles.heroStripe} />)}
@@ -104,19 +115,22 @@ export default function DiscoveryScreen() {
           <>
             {todayCount > 0 && <LiveBadge>{todayCount} LIVE</LiveBadge>}
             <View style={styles.heroTitle}>
-              <Display light>{otherRides.length} rides</Display>
+              <Display light>{bucketCount || otherRides.length} ride{(bucketCount || otherRides.length) === 1 ? '' : 's'}</Display>
               <Display light style={styles.heroMuted}>near you</Display>
-              <Display style={styles.heroOrange}>today.</Display>
+              <Display style={styles.heroOrange}>{bucketLabel(bucket)}.</Display>
             </View>
-            {rides.length > 0 && (
+            {closest && (
               <View style={styles.heroFooter}>
                 <Text style={styles.heroCopy}>
                   Closest starts{' '}
                   <Text style={styles.neonText}>
-                    {formatRelativeDate(rides[0]?.date)}
+                    {formatRelativeDate(closest.date)}
                   </Text>
                 </Text>
-                <Pressable style={styles.heroButton}>
+                <Pressable
+                  style={styles.heroButton}
+                  onPress={() => router.push({ pathname: '/(tabs)/map', params: { radiusKm: String(radiusKm) } })}
+                >
                   <Text style={styles.heroButtonText}>See all</Text>
                 </Pressable>
               </View>
@@ -230,10 +244,37 @@ function formatRelativeDate(iso?: string) {
   if (!iso) return 'soon';
   const d = new Date(iso);
   const now = new Date();
-  const diffH = Math.round((d.getTime() - now.getTime()) / 3600000);
-  if (diffH < 0) return 'soon';
+  const diffMs = d.getTime() - now.getTime();
+  if (diffMs < 0) return 'soon';
+  const diffH = Math.round(diffMs / 3600000);
+  if (diffH < 1) return 'in <1h';
   if (diffH < 24) return `in ${diffH}h`;
-  return `in ${Math.round(diffH / 24)}d`;
+  const diffD = Math.round(diffH / 24);
+  if (diffD <= 7) return `in ${diffD}d`;
+  return 'in over a week';
+}
+
+type Bucket = 'today' | 'tomorrow' | 'thisWeek' | 'overWeek';
+
+function rideBucket(rideDate: Date, now: Date): Bucket {
+  const sameDay = rideDate.toDateString() === now.toDateString();
+  if (sameDay) return 'today';
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  if (rideDate.toDateString() === tomorrow.toDateString()) return 'tomorrow';
+  const diffDays = (rideDate.getTime() - now.getTime()) / 86400000;
+  if (diffDays <= 7) return 'thisWeek';
+  return 'overWeek';
+}
+
+function bucketLabel(bucket: Bucket | null): string {
+  switch (bucket) {
+    case 'today': return 'today';
+    case 'tomorrow': return 'tomorrow';
+    case 'thisWeek': return 'this week';
+    case 'overWeek': return 'in over a week';
+    default: return 'soon';
+  }
 }
 
 const styles = StyleSheet.create({
@@ -316,4 +357,18 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: 'center', gap: 8, paddingTop: 48 },
   emptyText: { color: rt.color.text2, fontSize: 16, fontWeight: '900' },
   emptyHint: { color: rt.color.text3, fontSize: 13 },
+  radiusRow: { alignItems: 'center', flexDirection: 'row', gap: 10, marginBottom: 10 },
+  radiusLabel: { color: rt.color.text3, fontSize: 11, fontWeight: '900', letterSpacing: 0.7 },
+  radiusChips: { flex: 1, flexDirection: 'row', gap: 6 },
+  radiusChip: {
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  radiusChipActive: { backgroundColor: rt.color.ink, borderColor: rt.color.ink },
+  radiusChipText: { color: rt.color.text2, fontSize: 11, fontWeight: '900' },
+  radiusChipTextActive: { color: rt.color.white },
 });

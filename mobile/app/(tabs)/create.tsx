@@ -2,7 +2,7 @@ import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/dat
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,7 +15,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Chip, Display, Label, MapPreview, PrimaryButton, rt } from '@/components/ridetogether-ui';
+import MapView, { Marker, PROVIDER_DEFAULT, Region } from 'react-native-maps';
+import { Chip, Display, Label, PrimaryButton, rt } from '@/components/ridetogether-ui';
 import { createRide } from '@/src/api/rides';
 import type { RideType } from '@/src/types/ride';
 
@@ -48,9 +49,82 @@ export default function CreateRideScreen() {
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
   const [location, setLocation] = useState<{ lat: number; lng: number; name: string } | null>(null);
   const [locationQuery, setLocationQuery] = useState('');
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [suggesting, setSuggesting] = useState(false);
   const [duration, setDuration] = useState('');
   const [searching, setSearching] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [mapRegion, setMapRegion] = useState<Region>({
+    latitude: 52.52, longitude: 13.405, latitudeDelta: 0.1, longitudeDelta: 0.1,
+  });
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== 'granted') return;
+        const pos = await Location.getLastKnownPositionAsync();
+        if (pos) {
+          setMapRegion({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, latitudeDelta: 0.05, longitudeDelta: 0.05 });
+        }
+      } catch {}
+    })();
+  }, []);
+
+  function onLocationQueryChange(text: string) {
+    setLocationQuery(text);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    const trimmed = text.trim();
+    if (trimmed.length < 3) { setSuggestions([]); setSuggesting(false); return; }
+    setSuggesting(true);
+    debounceRef.current = setTimeout(() => fetchSuggestions(trimmed), 400);
+  }
+
+  async function fetchSuggestions(q: string) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=10&addressdetails=1`;
+      const res = await fetch(url, { headers: { 'User-Agent': 'RideTogether/1.0 (cycling app)' } });
+      const json = (await res.json()) as NominatimResult[];
+      const ranked = json
+        .map((r) => ({ raw: r, rank: categoryRank(r) }))
+        .sort((a, b) => a.rank - b.rank)
+        .slice(0, 5)
+        .map(({ raw }) => ({
+          label: shortLabel(raw),
+          sub: subLabel(raw),
+          lat: parseFloat(raw.lat),
+          lng: parseFloat(raw.lon),
+        }));
+      setSuggestions(ranked);
+    } catch {
+      setSuggestions([]);
+    } finally {
+      setSuggesting(false);
+    }
+  }
+
+  function selectSuggestion(s: Suggestion) {
+    setLocation({ lat: s.lat, lng: s.lng, name: s.label });
+    setLocationQuery(s.label);
+    setSuggestions([]);
+    setMapRegion({ latitude: s.lat, longitude: s.lng, latitudeDelta: 0.05, longitudeDelta: 0.05 });
+  }
+
+  async function handleMapPress(e: { nativeEvent: { coordinate: { latitude: number; longitude: number } } }) {
+    const { latitude, longitude } = e.nativeEvent.coordinate;
+    setLocation({ lat: latitude, lng: longitude, name: 'Pinned location' });
+    setMapRegion({ latitude, longitude, latitudeDelta: mapRegion.latitudeDelta, longitudeDelta: mapRegion.longitudeDelta });
+    try {
+      const rev = await Location.reverseGeocodeAsync({ latitude, longitude });
+      const place = rev[0];
+      const name = [place?.name, place?.city, place?.region].filter(Boolean).join(', ');
+      if (name) {
+        setLocation({ lat: latitude, lng: longitude, name });
+        setLocationQuery(name);
+      }
+    } catch {}
+  }
 
   async function handleLocationSearch() {
     if (!locationQuery.trim()) return;
@@ -187,10 +261,10 @@ export default function CreateRideScreen() {
         <View style={styles.locationSearchRow}>
           <TextInput
             style={styles.locationInput}
-            placeholder="Search address…"
+            placeholder="Type address (min 3 chars)…"
             placeholderTextColor={rt.color.text3}
             value={locationQuery}
-            onChangeText={setLocationQuery}
+            onChangeText={onLocationQueryChange}
             onSubmitEditing={handleLocationSearch}
             returnKeyType="search"
           />
@@ -200,6 +274,26 @@ export default function CreateRideScreen() {
               : <MaterialIcons name="search" size={18} color={rt.color.white} />}
           </TouchableOpacity>
         </View>
+        {(suggesting || suggestions.length > 0) && (
+          <View style={styles.suggestList}>
+            {suggesting && suggestions.length === 0 ? (
+              <View style={styles.suggestRow}>
+                <ActivityIndicator size="small" color={rt.color.orange} />
+                <Text style={styles.suggestSub}>Searching…</Text>
+              </View>
+            ) : (
+              suggestions.map((s, i) => (
+                <TouchableOpacity key={`${s.lat}-${s.lng}-${i}`} style={styles.suggestRow} onPress={() => selectSuggestion(s)}>
+                  <MaterialIcons name="place" size={16} color={rt.color.orange} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.suggestLabel} numberOfLines={1}>{s.label}</Text>
+                    {s.sub ? <Text style={styles.suggestSub} numberOfLines={1}>{s.sub}</Text> : null}
+                  </View>
+                </TouchableOpacity>
+              ))
+            )}
+          </View>
+        )}
         <TouchableOpacity style={styles.currentLocLink} onPress={handleUseCurrentLocation} disabled={searching}>
           <MaterialIcons name="my-location" size={14} color={rt.color.orange} />
           <Text style={styles.currentLocText}>Use current location</Text>
@@ -215,8 +309,19 @@ export default function CreateRideScreen() {
             </View>
           </View>
         )}
+        <Text style={styles.mapHint}>Tap on the map to drop a pin.</Text>
         <View style={styles.mapCard}>
-          <MapPreview compact />
+          <MapView
+            style={styles.mapInner}
+            provider={PROVIDER_DEFAULT}
+            region={mapRegion}
+            onPress={handleMapPress}
+            showsUserLocation
+          >
+            {location && (
+              <Marker coordinate={{ latitude: location.lat, longitude: location.lng }} />
+            )}
+          </MapView>
         </View>
 
         {/* Date + Time */}
@@ -344,6 +449,42 @@ export default function CreateRideScreen() {
   );
 }
 
+type Suggestion = { label: string; sub: string; lat: number; lng: number };
+
+type NominatimResult = {
+  display_name: string;
+  lat: string;
+  lon: string;
+  type?: string;
+  class?: string;
+  address?: { city?: string; town?: string; village?: string; road?: string; suburb?: string; state?: string; country?: string };
+};
+
+function categoryRank(r: NominatimResult): number {
+  const t = (r.type ?? '').toLowerCase();
+  const c = (r.class ?? '').toLowerCase();
+  if (c === 'place' && ['city', 'town', 'village', 'municipality'].includes(t)) return 0;
+  if (c === 'boundary' || t === 'administrative') return 1;
+  if (c === 'highway' || ['road', 'street', 'residential', 'pedestrian', 'cycleway'].includes(t)) return 2;
+  return 3;
+}
+
+function shortLabel(r: NominatimResult): string {
+  const a = r.address ?? {};
+  if (a.road) {
+    const city = a.city ?? a.town ?? a.village ?? a.suburb ?? '';
+    return city ? `${a.road}, ${city}` : a.road;
+  }
+  const place = a.city ?? a.town ?? a.village ?? '';
+  if (place) return a.state ? `${place}, ${a.state}` : place;
+  return r.display_name.split(',').slice(0, 2).join(',').trim();
+}
+
+function subLabel(r: NominatimResult): string {
+  const a = r.address ?? {};
+  return [a.state, a.country].filter(Boolean).join(', ');
+}
+
 function parseHHMM(str: string): number | null {
   const parts = str.split(':');
   if (parts.length !== 2) return null;
@@ -459,7 +600,28 @@ const styles = StyleSheet.create({
   iconTile: { alignItems: 'center', backgroundColor: rt.color.orangeSoft, borderRadius: 10, height: 40, justifyContent: 'center', width: 40 },
   locationTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
   locationSub: { color: rt.color.text2, fontSize: 12, marginTop: 2 },
-  mapCard: { borderColor: rt.color.line, borderRadius: 14, borderWidth: 1.5, height: 110, marginTop: 8, overflow: 'hidden' },
+  mapCard: { borderColor: rt.color.line, borderRadius: 14, borderWidth: 1.5, height: 180, marginTop: 8, overflow: 'hidden' },
+  mapInner: { flex: 1 },
+  mapHint: { color: rt.color.text3, fontSize: 11, marginTop: 14 },
+  suggestList: {
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    marginTop: 6,
+    overflow: 'hidden',
+  },
+  suggestRow: {
+    alignItems: 'center',
+    borderBottomColor: rt.color.line,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  suggestLabel: { color: rt.color.text, fontSize: 13, fontWeight: '800' },
+  suggestSub: { color: rt.color.text3, fontSize: 11, marginTop: 1 },
   twoCol: { flexDirection: 'row', gap: 10, marginTop: 16 },
   infoCard: {
     alignItems: 'center',

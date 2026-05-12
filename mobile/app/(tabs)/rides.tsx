@@ -29,8 +29,8 @@ export default function MyRidesScreen() {
     ...data.joined.filter((r) => new Date(r.date) < now),
     ...data.created.filter((r) => new Date(r.date) < now),
   ].sort((a, b) => {
-    const aUnmarked = !a.completed ? 1 : 0;
-    const bUnmarked = !b.completed ? 1 : 0;
+    const aUnmarked = !a.completed && !a.missed ? 1 : 0;
+    const bUnmarked = !b.completed && !b.missed ? 1 : 0;
     if (aUnmarked !== bUnmarked) return bUnmarked - aUnmarked;
     return new Date(b.date).getTime() - new Date(a.date).getTime();
   });
@@ -124,8 +124,14 @@ export default function MyRidesScreen() {
                         {isHosting ? 'HOSTING' : 'JOINED'}
                       </Chip>
                       <Chip style={styles.tinyChip}>{ride.type}</Chip>
-                      {tab === 'past' && !ride.completed && (
-                        <Chip tone="ink" style={styles.tinyChip}>NOT MARKED</Chip>
+                      {tab === 'past' && ride.completed && (
+                        <Chip tone="neon" style={styles.tinyChip}>COMPLETED</Chip>
+                      )}
+                      {tab === 'past' && ride.missed && (
+                        <Chip tone="ink" style={styles.tinyChip}>MISSED</Chip>
+                      )}
+                      {tab === 'past' && !ride.completed && !ride.missed && (
+                        <Chip tone="ink" style={styles.tinyChip}>UNMARKED</Chip>
                       )}
                     </View>
                     <Text style={styles.rideTitle}>{ride.title}</Text>
@@ -207,7 +213,7 @@ const styles = StyleSheet.create({
   dateActiveSub: { color: 'rgba(255,255,255,0.76)' },
   timelineCard: { alignItems: 'center', backgroundColor: rt.color.surface, borderColor: rt.color.line, borderRadius: 14, borderWidth: 1, flex: 1, flexDirection: 'row', gap: 12, padding: 14 },
   thumb: { borderRadius: 10, height: 48, overflow: 'hidden', width: 48 },
-  badges: { flexDirection: 'row', gap: 6, marginBottom: 4 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 4 },
   tinyChip: { paddingHorizontal: 6, paddingVertical: 3 },
   rideTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
   rideMeta: { color: rt.color.text2, fontSize: 11, marginTop: 2 },

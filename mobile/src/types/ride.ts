@@ -22,6 +22,7 @@ export interface Ride {
   participants: (RideUser | string)[];
   estimatedDurationMin?: number;
   completed?: boolean;
+  missed?: boolean;
   actualDistanceKm?: number;
   actualDurationMin?: number;
   avgSpeedKph?: number;

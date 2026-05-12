@@ -61,6 +61,9 @@ export class Ride {
   @Prop({ type: Boolean, default: false })
   completed!: boolean;
 
+  @Prop({ type: Boolean, default: false })
+  missed!: boolean;
+
   @Prop({ type: Number, min: 0 })
   actualDistanceKm?: number;
 

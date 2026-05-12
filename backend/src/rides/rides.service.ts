@@ -160,12 +160,33 @@ export class RidesService {
 
     const set: Record<string, unknown> = {
       completed: true,
+      missed: false,
       actualDistanceKm: actualDistance,
       actualDurationMin: actualDuration,
     };
     if (avgSpeed !== undefined) set.avgSpeedKph = avgSpeed;
 
     await this.rideModel.updateOne({ _id: rideId }, { $set: set }).exec();
+    return this.findById(rideId);
+  }
+
+  async markMissed(rideId: string, userId: string): Promise<RideDocument> {
+    const ride = await this.rideModel.findById(rideId).exec();
+    if (!ride) throw new NotFoundException('Ride not found');
+    const isCreator = ride.creatorId.toString() === userId;
+    const isParticipant = ride.participants.some((p) => p.toString() === userId);
+    if (!isCreator && !isParticipant) {
+      throw new ForbiddenException('Only the host or a joined rider can mark this ride as missed');
+    }
+
+    const estimatedEnd = new Date(ride.date.getTime() + (ride.estimatedDurationMin ?? 0) * 60000);
+    if (new Date() < estimatedEnd) {
+      throw new BadRequestException('Ride cannot be marked missed before its estimated end time');
+    }
+
+    await this.rideModel
+      .updateOne({ _id: rideId }, { $set: { missed: true, completed: false } })
+      .exec();
     return this.findById(rideId);
   }
 
