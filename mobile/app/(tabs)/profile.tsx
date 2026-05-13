@@ -13,6 +13,8 @@ export default function ProfileScreen() {
   const { token, signOut } = useSession();
   const [stats, setStats] = useState({ totalKm: 0, rideCount: 0, buddies: 0 });
 
+  const myUserId = token ? parseUserId(token) : null;
+
   useFocusEffect(
     useCallback(() => {
       getMyRides()
@@ -20,13 +22,19 @@ export default function ProfileScreen() {
           const all = [...created, ...joined];
           const completed = all.filter((r) => r.completed);
           const totalKm = completed.reduce((sum, r) => sum + (r.actualDistanceKm ?? r.distanceKm ?? 0), 0);
-          const buddies = new Set(
-            all.flatMap((r) => r.participants.map((p) => (typeof p === 'object' ? p._id : p))),
-          ).size;
-          setStats({ totalKm: Math.round(totalKm), rideCount: all.length, buddies });
+          const set = new Set<string>();
+          for (const r of completed) {
+            const creatorId = typeof r.creatorId === 'object' ? r.creatorId._id : r.creatorId;
+            if (creatorId && creatorId !== myUserId) set.add(creatorId);
+            for (const p of r.participants) {
+              const pid = typeof p === 'object' ? p._id : p;
+              if (pid && pid !== myUserId) set.add(pid);
+            }
+          }
+          setStats({ totalKm: Math.round(totalKm), rideCount: completed.length, buddies: set.size });
         })
         .catch(() => {});
-    }, []),
+    }, [myUserId]),
   );
 
   let email = '';
@@ -110,6 +118,15 @@ export default function ProfileScreen() {
       </View>
     </ScrollView>
   );
+}
+
+function parseUserId(token: string): string | null {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    return payload.sub as string;
+  } catch {
+    return null;
+  }
 }
 
 function SettingsRow({

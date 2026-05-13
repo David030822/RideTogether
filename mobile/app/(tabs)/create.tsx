@@ -51,7 +51,8 @@ export default function CreateRideScreen() {
   const [locationQuery, setLocationQuery] = useState('');
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [suggesting, setSuggesting] = useState(false);
-  const [duration, setDuration] = useState('');
+  const [durationHours, setDurationHours] = useState(1);
+  const [durationMinutes, setDurationMinutes] = useState(30);
   const [searching, setSearching] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [mapRegion, setMapRegion] = useState<Region>({
@@ -183,6 +184,20 @@ export default function CreateRideScreen() {
     }
   }
 
+  function resetForm() {
+    setTitle('');
+    setType('ROAD');
+    setPace('TEMPO');
+    setMaxRiders(12);
+    setDistanceKm('');
+    setDate(defaultDate());
+    setLocation(null);
+    setLocationQuery('');
+    setSuggestions([]);
+    setDurationHours(1);
+    setDurationMinutes(30);
+  }
+
   const handleSubmit = async () => {
     if (!title.trim()) { Alert.alert('Missing title', 'Enter a ride title.'); return; }
     if (!location) { Alert.alert('Location required', 'Waiting for location. Try again.'); return; }
@@ -191,11 +206,7 @@ export default function CreateRideScreen() {
       Alert.alert('Invalid distance', 'Enter a positive number.');
       return;
     }
-    const parsedDuration = duration ? parseHHMM(duration) : undefined;
-    if (duration && parsedDuration === null) {
-      Alert.alert('Invalid duration', 'Use HH:MM format, e.g. 01:30');
-      return;
-    }
+    const parsedDuration = durationHours * 60 + durationMinutes;
     setSubmitting(true);
     try {
       await createRide({
@@ -209,8 +220,9 @@ export default function CreateRideScreen() {
         paceMaxKph: pacePreset.max,
         maxRiders,
         distanceKm: parsedDist,
-        estimatedDurationMin: parsedDuration ?? undefined,
+        estimatedDurationMin: parsedDuration > 0 ? parsedDuration : undefined,
       });
+      resetForm();
       router.replace('/(tabs)/rides');
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Something went wrong.';
@@ -386,18 +398,38 @@ export default function CreateRideScreen() {
 
         {/* Duration */}
         <Label style={styles.fieldLabel}>Estimated duration</Label>
-        <View style={styles.distanceCard}>
+        <View style={styles.durationCard}>
           <MaterialIcons name="timer" size={20} color={rt.color.text2} />
-          <TextInput
-            style={styles.distanceInput}
-            placeholder="HH:MM"
-            placeholderTextColor={rt.color.text3}
-            value={duration}
-            onChangeText={(t) => setDuration(formatDurationInput(t))}
-            keyboardType="numbers-and-punctuation"
-            maxLength={5}
-            returnKeyType="done"
-          />
+          <View style={styles.durationDisplay}>
+            <Text style={styles.durationValue}>{durationHours}</Text>
+            <Text style={styles.durationUnit}>h</Text>
+            <Text style={styles.durationValue}>{String(durationMinutes).padStart(2, '0')}</Text>
+            <Text style={styles.durationUnit}>m</Text>
+          </View>
+          <View style={styles.durationControls}>
+            <View style={styles.durationCol}>
+              <Text style={styles.durationColLabel}>HOURS</Text>
+              <View style={styles.durationStepperRow}>
+                <TouchableOpacity style={styles.stepperLight} onPress={() => setDurationHours((n) => Math.max(0, n - 1))}>
+                  <Text style={styles.stepperText}>−</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.stepperDark} onPress={() => setDurationHours((n) => Math.min(12, n + 1))}>
+                  <Text style={styles.stepperDarkText}>+</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            <View style={styles.durationCol}>
+              <Text style={styles.durationColLabel}>MINUTES</Text>
+              <View style={styles.durationStepperRow}>
+                <TouchableOpacity style={styles.stepperLight} onPress={() => setDurationMinutes((n) => (n === 0 ? 45 : n - 15))}>
+                  <Text style={styles.stepperText}>−</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.stepperDark} onPress={() => setDurationMinutes((n) => (n >= 45 ? 0 : n + 15))}>
+                  <Text style={styles.stepperDarkText}>+</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
         </View>
 
         {/* Pace */}
@@ -483,21 +515,6 @@ function shortLabel(r: NominatimResult): string {
 function subLabel(r: NominatimResult): string {
   const a = r.address ?? {};
   return [a.state, a.country].filter(Boolean).join(', ');
-}
-
-function parseHHMM(str: string): number | null {
-  const parts = str.split(':');
-  if (parts.length !== 2) return null;
-  const h = parseInt(parts[0], 10);
-  const m = parseInt(parts[1], 10);
-  if (isNaN(h) || isNaN(m) || m < 0 || m > 59 || h < 0) return null;
-  return h * 60 + m;
-}
-
-function formatDurationInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 4);
-  if (digits.length <= 2) return digits;
-  return `${digits.slice(0, 2)}:${digits.slice(2)}`;
 }
 
 function formatDate(d: Date) {
@@ -664,6 +681,20 @@ const styles = StyleSheet.create({
   },
   distanceInput: { color: rt.color.text, flex: 1, fontSize: 22, fontWeight: '900' },
   distanceUnit: { color: rt.color.text3, fontSize: 13, fontWeight: '700' },
+  durationCard: {
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    padding: 14,
+  },
+  durationDisplay: { alignItems: 'baseline', flexDirection: 'row', gap: 4, marginTop: 4 },
+  durationValue: { color: rt.color.text, fontSize: 28, fontWeight: '900' },
+  durationUnit: { color: rt.color.text3, fontSize: 14, fontWeight: '700', marginRight: 6 },
+  durationControls: { flexDirection: 'row', gap: 14, marginTop: 12 },
+  durationCol: { flex: 1, gap: 6 },
+  durationColLabel: { color: rt.color.text3, fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
+  durationStepperRow: { flexDirection: 'row', gap: 8 },
   paceCard: { backgroundColor: rt.color.surface, borderColor: rt.color.line, borderRadius: 14, borderWidth: 1.5, padding: 14 },
   paceHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 13 },
   paceValue: { color: rt.color.orange, fontSize: 22, fontWeight: '900' },

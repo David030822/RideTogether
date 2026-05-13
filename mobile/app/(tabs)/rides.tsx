@@ -5,11 +5,14 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Chip, Display, Label, PhotoBlock, rt } from '@/components/ridetogether-ui';
 import { getMyRides } from '@/src/api/rides';
-import type { MyRidesResponse, Ride } from '@/src/types/ride';
+import { useSession } from '@/src/context/AuthContext';
+import type { MyRidesResponse, Ride, RideUser } from '@/src/types/ride';
 
 type Tab = 'upcoming' | 'hosting' | 'past';
 
 export default function MyRidesScreen() {
+  const { token } = useSession();
+  const myUserId = token ? parseUserId(token) : null;
   const [data, setData] = useState<MyRidesResponse>({ created: [], joined: [] });
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('upcoming');
@@ -35,13 +38,10 @@ export default function MyRidesScreen() {
     return new Date(b.date).getTime() - new Date(a.date).getTime();
   });
 
-  const totalRides = data.created.length + data.joined.length;
-  const totalKm = [...data.created, ...data.joined].reduce((sum, r) => sum + (r.distanceKm ?? 0), 0);
-  const buddies = new Set(
-    [...data.joined, ...data.created].flatMap((r) =>
-      r.participants.map((p) => (typeof p === 'object' ? p._id : p)),
-    ),
-  ).size;
+  const completedRides = [...data.created, ...data.joined].filter((r) => r.completed);
+  const totalRides = completedRides.length;
+  const totalKm = completedRides.reduce((sum, r) => sum + (r.actualDistanceKm ?? r.distanceKm ?? 0), 0);
+  const buddies = countBuddies(completedRides, myUserId);
 
   const tabRides: Ride[] = tab === 'upcoming' ? upcoming : tab === 'hosting' ? hosting : past;
 
@@ -135,9 +135,7 @@ export default function MyRidesScreen() {
                       )}
                     </View>
                     <Text style={styles.rideTitle}>{ride.title}</Text>
-                    <Text style={styles.rideMeta}>
-                      {formatTime(ride.date)} / {ride.distanceKm ? `${ride.distanceKm} km` : '—'} / {ride.participants.length}{ride.maxRiders ? `/${ride.maxRiders}` : ''}
-                    </Text>
+                    <Text style={styles.rideMeta}>{rideMetaLine(ride, tab)}</Text>
                   </View>
                   <MaterialIcons name="chevron-right" size={20} color={rt.color.text3} />
                 </Pressable>
@@ -164,6 +162,48 @@ function SeasonStat({ value, unit, label }: { value: string; unit?: string; labe
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function minsToHHMM(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function rideMetaLine(ride: Ride, tab: Tab): string {
+  if (tab === 'past' && ride.completed) {
+    const km = ride.actualDistanceKm ?? ride.distanceKm;
+    const dur = ride.actualDurationMin;
+    const parts = [
+      km ? `${km} km` : null,
+      dur ? minsToHHMM(dur) : null,
+      ride.avgSpeedKph ? `${ride.avgSpeedKph} km/h` : null,
+    ].filter(Boolean);
+    return parts.length ? parts.join(' / ') : 'Completed';
+  }
+  return `${formatTime(ride.date)} / ${ride.distanceKm ? `${ride.distanceKm} km` : '—'} / ${ride.participants.length}${ride.maxRiders ? `/${ride.maxRiders}` : ''}`;
+}
+
+function countBuddies(rides: Ride[], myUserId: string | null): number {
+  const set = new Set<string>();
+  for (const r of rides) {
+    const creatorId = typeof r.creatorId === 'object' ? (r.creatorId as RideUser)._id : r.creatorId;
+    if (creatorId && creatorId !== myUserId) set.add(creatorId);
+    for (const p of r.participants) {
+      const pid = typeof p === 'object' ? (p as RideUser)._id : p;
+      if (pid && pid !== myUserId) set.add(pid);
+    }
+  }
+  return set.size;
+}
+
+function parseUserId(token: string): string | null {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    return payload.sub as string;
+  } catch {
+    return null;
+  }
 }
 
 const styles = StyleSheet.create({
