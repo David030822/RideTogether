@@ -451,7 +451,7 @@ const styles = StyleSheet.create({
   heroText: { bottom: 18, left: 18, position: 'absolute', right: 18 },
   badges: { flexDirection: 'row', gap: 6, marginBottom: 10 },
   title: { color: rt.color.white, fontSize: 36, fontWeight: '900', lineHeight: 40 },
-  heroLocation: { alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 6 },
+  heroLocation: { alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 14 },
   heroLocationText: { color: 'rgba(255,255,255,0.86)', fontSize: 13 },
   statsStrip: { backgroundColor: rt.color.surface, borderBottomColor: rt.color.line, borderBottomWidth: 1, flexDirection: 'row' },
   body: { padding: 18 },

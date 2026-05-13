@@ -53,12 +53,18 @@ export default function TabLayout() {
         options={{
           title: '',
           tabBarIcon: () => <MaterialIcons name="add" color={rt.color.white} size={28} />,
+          tabBarLabelStyle: { display: 'none' },
           tabBarItemStyle: {
+            alignItems: 'center',
             backgroundColor: rt.color.orange,
             borderRadius: 999,
             height: 56,
+            justifyContent: 'center',
             marginTop: -22,
             maxWidth: 56,
+            paddingBottom: 0,
+            paddingTop: 0,
+            width: 56,
           },
         }}
       />

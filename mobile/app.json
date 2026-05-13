@@ -53,7 +53,8 @@
       "router": {},
       "eas": {
         "projectId": "077d8103-2026-41ce-bea4-df32406560de"
-      }
+      },
+      "googleMapsApiKey": "AIzaSyAS3UZagVcixDAqXzu5Y_W_8bPT33HXnjM"
     }
   }
 }
