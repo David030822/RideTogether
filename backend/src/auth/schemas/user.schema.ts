@@ -20,6 +20,21 @@ export class User {
   @Prop({ required: true, trim: true })
   name!: string;
 
+  @Prop({ type: String, default: null, unique: true, sparse: true, trim: true, lowercase: true })
+  username!: string | null;
+
+  @Prop({ type: Number, default: null })
+  age!: number | null;
+
+  @Prop({ type: String, default: null, enum: ['male', 'female', 'other', null] })
+  gender!: 'male' | 'female' | 'other' | null;
+
+  @Prop({ type: Number, default: null })
+  heightCm!: number | null;
+
+  @Prop({ type: Number, default: null })
+  weightKg!: number | null;
+
   // Mongoose timestamps — populated automatically when timestamps: true is set
   createdAt!: Date;
   updatedAt!: Date;

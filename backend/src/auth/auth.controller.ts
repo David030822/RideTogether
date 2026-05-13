@@ -1,9 +1,11 @@
-import { Controller, Post, Get, Body, Request, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
-import { AuthService } from './auth.service';
+import { Controller, Post, Patch, Get, Body, Request, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import { AuthService, ProfileResponse } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { GoogleSignInDto } from './dto/google-signin.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -28,7 +30,26 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @Get('me')
-  async getMe(@Request() req: any): Promise<{ id: string; email: string; name: string; createdAt: Date }> {
+  async getMe(@Request() req: any): Promise<ProfileResponse> {
     return this.authService.getProfile(req.user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('me')
+  async updateMe(
+    @Request() req: any,
+    @Body() dto: UpdateProfileDto,
+  ): Promise<ProfileResponse> {
+    return this.authService.updateProfile(req.user.userId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('password')
+  @HttpCode(HttpStatus.OK)
+  async changePassword(
+    @Request() req: any,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<{ ok: true }> {
+    return this.authService.changePassword(req.user.userId, dto);
   }
 }

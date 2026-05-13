@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, UnauthorizedException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, UnauthorizedException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { JwtService } from '@nestjs/jwt';
@@ -7,6 +7,8 @@ import { OAuth2Client } from 'google-auth-library';
 import { User, UserDocument } from './schemas/user.schema';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 
 @Injectable()
 export class AuthService {
@@ -109,22 +111,89 @@ export class AuthService {
     };
   }
 
-  async getProfile(userId: string): Promise<{
-    id: string;
-    email: string;
-    name: string;
-    createdAt: Date;
-  }> {
+  async getProfile(userId: string): Promise<ProfileResponse> {
+    const user = await this.userModel.findById(userId).exec();
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    return toProfile(user);
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto): Promise<ProfileResponse> {
     const user = await this.userModel.findById(userId).exec();
     if (!user) {
       throw new NotFoundException('User not found');
     }
 
-    return {
-      id: user._id.toString(),
-      email: user.email,
-      name: user.name,
-      createdAt: user.createdAt,
-    };
+    if (dto.email && dto.email !== user.email) {
+      const taken = await this.userModel.findOne({ email: dto.email }).exec();
+      if (taken && taken._id.toString() !== userId) {
+        throw new ConflictException('Email already in use');
+      }
+      user.email = dto.email;
+    }
+
+    if (dto.username !== undefined) {
+      const normalized = dto.username ? dto.username.toLowerCase() : null;
+      if (normalized && normalized !== user.username) {
+        const taken = await this.userModel.findOne({ username: normalized }).exec();
+        if (taken && taken._id.toString() !== userId) {
+          throw new ConflictException('Username already in use');
+        }
+      }
+      user.username = normalized;
+    }
+
+    if (dto.name !== undefined) user.name = dto.name;
+    if (dto.age !== undefined) user.age = dto.age;
+    if (dto.gender !== undefined) user.gender = dto.gender;
+    if (dto.heightCm !== undefined) user.heightCm = dto.heightCm;
+    if (dto.weightKg !== undefined) user.weightKg = dto.weightKg;
+
+    await user.save();
+    return toProfile(user);
   }
+
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<{ ok: true }> {
+    const user = await this.userModel.findById(userId).exec();
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (!user.passwordHash) {
+      throw new BadRequestException('Account has no password set');
+    }
+    const valid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    if (!valid) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+    user.passwordHash = await bcrypt.hash(dto.newPassword, 12);
+    await user.save();
+    return { ok: true };
+  }
+}
+
+export type ProfileResponse = {
+  id: string;
+  email: string;
+  name: string;
+  username: string | null;
+  age: number | null;
+  gender: 'male' | 'female' | 'other' | null;
+  heightCm: number | null;
+  weightKg: number | null;
+  createdAt: Date;
+};
+
+function toProfile(user: UserDocument): ProfileResponse {
+  return {
+    id: user._id.toString(),
+    email: user.email,
+    name: user.name,
+    username: user.username,
+    age: user.age,
+    gender: user.gender,
+    heightCm: user.heightCm,
+    weightKg: user.weightKg,
+    createdAt: user.createdAt,
+  };
 }

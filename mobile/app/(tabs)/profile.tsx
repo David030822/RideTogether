@@ -1,22 +1,23 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect } from '@react-navigation/native';
-import { jwtDecode } from 'jwt-decode';
+import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar, Chip, Label, Logo, StatTile, rt } from '@/components/ridetogether-ui';
 import { getMyRides } from '@/src/api/rides';
+import { getMe, UserProfile } from '@/src/api/users';
 import { useSession } from '@/src/context/AuthContext';
-
-type JwtPayload = { email?: string; name?: string };
 
 export default function ProfileScreen() {
   const { token, signOut } = useSession();
   const [stats, setStats] = useState({ totalKm: 0, rideCount: 0, buddies: 0 });
+  const [profile, setProfile] = useState<UserProfile | null>(null);
 
   const myUserId = token ? parseUserId(token) : null;
 
   useFocusEffect(
     useCallback(() => {
+      getMe().then(setProfile).catch(() => {});
       getMyRides()
         .then(({ created, joined }) => {
           const all = [...created, ...joined];
@@ -37,17 +38,9 @@ export default function ProfileScreen() {
     }, [myUserId]),
   );
 
-  let email = '';
-  let name = '';
-  if (token) {
-    try {
-      const payload = jwtDecode<JwtPayload>(token);
-      email = payload.email ?? '';
-      name = payload.name || email.split('@')[0] || '';
-    } catch {
-      email = '';
-    }
-  }
+  const email = profile?.email ?? '';
+  const name = profile?.name ?? '';
+  const displayHandle = profile?.username ? `@${profile.username}` : name || email.split('@')[0] || '';
 
   const initials = name
     .split(' ')
@@ -71,16 +64,19 @@ export default function ProfileScreen() {
 
       <View style={styles.content}>
         <View style={styles.identityRow}>
-          <View style={styles.largeAvatar}>
+          <Pressable
+            onPress={() => router.push('/profile-detail')}
+            style={styles.avatarPressable}
+            hitSlop={6}
+          >
             <Avatar size={88} initials={initials} seed={0} online />
-          </View>
+          </Pressable>
           <View style={styles.identityText}>
             <View style={styles.chips}>
               <Chip tone="neon">Online</Chip>
-              <Chip>Pro</Chip>
             </View>
-            <Text style={styles.name}>{name}</Text>
-            <Text style={styles.email}>{email || '@ridetogether / Berlin / Joined 2026'}</Text>
+            <Text style={styles.name} numberOfLines={1}>{displayHandle}</Text>
+            {email ? <Text style={styles.email} numberOfLines={1}>{email}</Text> : null}
           </View>
         </View>
 
@@ -213,14 +209,13 @@ const styles = StyleSheet.create({
     gap: 14,
     marginTop: -46,
   },
-  largeAvatar: {
-    backgroundColor: rt.color.bg,
-    borderRadius: 24,
-    padding: 4,
+  avatarPressable: {
+    alignSelf: 'flex-end',
   },
   identityText: {
     flex: 1,
-    paddingBottom: 10,
+    paddingBottom: 6,
+    paddingTop: 32,
   },
   chips: {
     flexDirection: 'row',
