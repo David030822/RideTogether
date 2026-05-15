@@ -92,7 +92,8 @@ export class RidesService {
     if (!ride) throw new NotFoundException('Ride not found');
 
     const oid = new Types.ObjectId(userId);
-    if (ride.maxRiders && ride.participants.length >= ride.maxRiders) {
+    // Host counts as the first rider; total after this join would be participants + host + 1.
+    if (ride.maxRiders && ride.participants.length + 2 > ride.maxRiders) {
       throw new ForbiddenException('Ride is full');
     }
 

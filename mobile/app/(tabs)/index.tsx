@@ -225,7 +225,7 @@ function rideToCardProps(ride: Ride) {
     pace: paceStr,
     time: formatTime(ride.date),
     date: d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
-    joined: ride.participants.length,
+    joined: ride.participants.length + 1,
     cap: ride.maxRiders ?? 99,
     type: ride.type,
     live: isToday(ride.date),

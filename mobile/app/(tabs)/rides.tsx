@@ -181,7 +181,8 @@ function rideMetaLine(ride: Ride, tab: Tab): string {
     ].filter(Boolean);
     return parts.length ? parts.join(' / ') : 'Completed';
   }
-  return `${formatTime(ride.date)} / ${ride.distanceKm ? `${ride.distanceKm} km` : '—'} / ${ride.participants.length}${ride.maxRiders ? `/${ride.maxRiders}` : ''}`;
+  const totalRiders = ride.participants.length + 1;
+  return `${formatTime(ride.date)} / ${ride.distanceKm ? `${ride.distanceKm} km` : '—'} / ${totalRiders}${ride.maxRiders ? `/${ride.maxRiders}` : ''}`;
 }
 
 function countBuddies(rides: Ride[], myUserId: string | null): number {

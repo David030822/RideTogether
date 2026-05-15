@@ -1,9 +1,11 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect } from '@react-navigation/native';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar, Chip, Label, Logo, StatTile, rt } from '@/components/ridetogether-ui';
+import { Bike, listBikes } from '@/src/api/bikes';
 import { getMyRides } from '@/src/api/rides';
 import { getMe, UserProfile } from '@/src/api/users';
 import { useSession } from '@/src/context/AuthContext';
@@ -12,12 +14,14 @@ export default function ProfileScreen() {
   const { token, signOut } = useSession();
   const [stats, setStats] = useState({ totalKm: 0, rideCount: 0, buddies: 0 });
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [bikes, setBikes] = useState<Bike[]>([]);
 
   const myUserId = token ? parseUserId(token) : null;
 
   useFocusEffect(
     useCallback(() => {
       getMe().then(setProfile).catch(() => {});
+      listBikes().then(setBikes).catch(() => setBikes([]));
       getMyRides()
         .then(({ created, joined }) => {
           const all = [...created, ...joined];
@@ -86,17 +90,36 @@ export default function ProfileScreen() {
           <StatTile value={String(stats.buddies)} label="Ride buddies" />
         </View>
 
-        <Label style={styles.sectionLabel}>My bike</Label>
-        <View style={styles.bikeCard}>
-          <View style={styles.bikeIcon}>
-            <MaterialIcons name="pedal-bike" size={24} color={rt.color.orangeDeep} />
-          </View>
+        <Label style={styles.sectionLabel}>My bikes</Label>
+        <Pressable
+          onPress={() => router.push('/bikes')}
+          style={({ pressed }) => [styles.bikeCard, pressed && { opacity: 0.85 }]}
+        >
+          {bikes[0]?.image ? (
+            <Image source={{ uri: bikes[0].image }} style={styles.bikeThumb} contentFit="cover" />
+          ) : (
+            <View style={styles.bikeIcon}>
+              <MaterialIcons name="pedal-bike" size={24} color={rt.color.orangeDeep} />
+            </View>
+          )}
           <View style={{ flex: 1 }}>
-            <Text style={styles.cardTitle}>Cannondale Topstone Carbon</Text>
-            <Text style={styles.cardSub}>Gravel / 2024</Text>
+            {bikes.length === 0 ? (
+              <>
+                <Text style={styles.cardTitle}>No bikes yet</Text>
+                <Text style={styles.cardSub}>Tap to add your first bike</Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.cardTitle} numberOfLines={1}>{bikes[0].name}</Text>
+                <Text style={styles.cardSub} numberOfLines={1}>
+                  {bikes[0].brand} {bikes[0].model}
+                  {bikes.length > 1 ? ` · +${bikes.length - 1} more` : ''}
+                </Text>
+              </>
+            )}
           </View>
           <MaterialIcons name="chevron-right" size={20} color={rt.color.text3} />
-        </View>
+        </Pressable>
 
         <Label style={styles.sectionLabel}>Settings</Label>
         <View style={styles.settingsList}>
@@ -262,6 +285,12 @@ const styles = StyleSheet.create({
     height: 44,
     justifyContent: 'center',
     width: 44,
+  },
+  bikeThumb: {
+    backgroundColor: rt.color.surface2,
+    borderRadius: 10,
+    height: 44,
+    width: 56,
   },
   cardTitle: {
     color: rt.color.text,

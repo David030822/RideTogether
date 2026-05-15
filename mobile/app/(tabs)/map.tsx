@@ -393,7 +393,7 @@ export default function MapScreen() {
                         </View>
                         <Text style={styles.miniTitle} numberOfLines={1}>{ride.title}</Text>
                         <Text style={styles.miniMeta}>
-                          {ride.distanceKm ? `${ride.distanceKm} km` : '—'} / {formatTime(ride.date)} / {ride.participants.length}{ride.maxRiders ? `/${ride.maxRiders}` : ''}
+                          {ride.distanceKm ? `${ride.distanceKm} km` : '—'} / {formatTime(ride.date)} / {ride.participants.length + 1}{ride.maxRiders ? `/${ride.maxRiders}` : ''}
                         </Text>
                       </View>
                     </Pressable>

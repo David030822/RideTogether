@@ -95,8 +95,10 @@ export default function RideDetailScreen() {
   const isCreator = creator?._id === myUserId;
   const estimatedEnd = new Date(new Date(ride.date).getTime() + (ride.estimatedDurationMin ?? 0) * 60000);
   const canComplete = (isCreator || isParticipant) && !ride.completed && !ride.missed && new Date() >= estimatedEnd;
-  const spotsLeft = ride.maxRiders ? ride.maxRiders - ride.participants.length : null;
-  const isFull = ride.maxRiders ? ride.participants.length >= ride.maxRiders : false;
+  // Host counts as the first rider; participants array excludes the host.
+  const totalRiders = ride.participants.length + 1;
+  const spotsLeft = ride.maxRiders ? Math.max(0, ride.maxRiders - totalRiders) : null;
+  const isFull = ride.maxRiders ? totalRiders >= ride.maxRiders : false;
   const today = new Date(ride.date).toDateString() === new Date().toDateString();
 
   async function handleMissed() {
@@ -187,7 +189,7 @@ export default function RideDetailScreen() {
         <View style={styles.statsStrip}>
           <StatTile value={ride.distanceKm ? String(ride.distanceKm) : '—'} unit="km" label="Distance" />
           <StatTile value={paceStr} unit="" label="Pace" />
-          <StatTile value={String(ride.participants.length)} unit={ride.maxRiders ? `/${ride.maxRiders}` : ''} label="Riders" />
+          <StatTile value={String(totalRiders)} unit={ride.maxRiders ? `/${ride.maxRiders}` : ''} label="Riders" />
           <StatTile value={formatTime(ride.date)} unit="" label="Start" />
         </View>
 
@@ -236,7 +238,7 @@ export default function RideDetailScreen() {
           )}
 
           <View style={styles.ridersHeader}>
-            <Label>Riders / {ride.participants.length}{ride.maxRiders ? ` / ${ride.maxRiders}` : ''}</Label>
+            <Label>Riders / {totalRiders}{ride.maxRiders ? ` / ${ride.maxRiders}` : ''}</Label>
           </View>
           {participants.length > 0 && (
             <View style={styles.riderGrid}>
@@ -252,7 +254,7 @@ export default function RideDetailScreen() {
           {ride.maxRiders && (
             <>
               <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${Math.min(100, (ride.participants.length / ride.maxRiders) * 100)}%` }]} />
+                <View style={[styles.progressFill, { width: `${Math.min(100, (totalRiders / ride.maxRiders) * 100)}%` }]} />
               </View>
               <Text style={styles.progressText}>
                 {spotsLeft !== null && spotsLeft > 0 ? `${spotsLeft} spot${spotsLeft !== 1 ? 's' : ''} left` : 'Ride is full'}
@@ -329,7 +331,7 @@ export default function RideDetailScreen() {
           <View style={{ flex: 1 }}>
             <Label color={rt.color.orange}>Hosting</Label>
             <Text style={styles.spots}>
-              {ride.participants.length}
+              {totalRiders}
               {ride.maxRiders ? <Text style={styles.spotsSub}> / {ride.maxRiders} riders</Text> : <Text style={styles.spotsSub}> riders</Text>}
             </Text>
           </View>
