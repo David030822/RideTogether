@@ -1,0 +1,284 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Avatar, Chip, Label, StatTile, rt } from '@/components/ridetogether-ui';
+import { getRideBuddy } from '@/src/api/users';
+import type { RideBuddy } from '@/src/api/users';
+
+export default function BuddyProfileScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [buddy, setBuddy] = useState<RideBuddy | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    getRideBuddy(id)
+      .then(setBuddy)
+      .catch(() => setBuddy(null))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  if (loading) {
+    return (
+      <View style={styles.loadingScreen}>
+        <ActivityIndicator color={rt.color.orange} />
+      </View>
+    );
+  }
+
+  if (!buddy) {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.topRow}>
+          <Pressable onPress={() => router.back()} style={styles.circleButton}>
+            <MaterialIcons name="chevron-left" size={22} color={rt.color.text} />
+          </Pressable>
+          <Text style={styles.topTitle}>Ride buddy</Text>
+          <View style={styles.circleButtonGhost} />
+        </View>
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>Buddy not found</Text>
+          <Text style={styles.emptySub}>This rider is not in your completed ride history.</Text>
+        </View>
+      </View>
+    );
+  }
+
+  const initials = getInitials(buddy.name);
+  const bikeTitle = buddy.bike ? `${buddy.bike.brand} ${buddy.bike.model}` : 'No bike listed';
+
+  return (
+    <ScrollView style={styles.screen} showsVerticalScrollIndicator={false}>
+      <View style={styles.headerStrip}>
+        <View style={styles.headerStripes}>
+          {Array.from({ length: 10 }).map((_, index) => (
+            <View key={index} style={styles.headerStripe} />
+          ))}
+        </View>
+        <View style={styles.headerContent}>
+          <Pressable onPress={() => router.back()} style={styles.headerButton}>
+            <MaterialIcons name="chevron-left" size={22} color={rt.color.white} />
+          </Pressable>
+          <Label color="rgba(255,255,255,0.62)">Ride buddy</Label>
+          <View style={styles.headerButtonGhost} />
+        </View>
+      </View>
+
+      <View style={styles.content}>
+        <View style={styles.identityRow}>
+          <Avatar size={88} initials={initials} seed={2} />
+          <View style={styles.identityText}>
+            <View style={styles.chips}>
+              <Chip tone="neon">Buddy</Chip>
+            </View>
+            <Text style={styles.name} numberOfLines={1}>{buddy.name}</Text>
+            <Text style={styles.profileMeta} numberOfLines={1}>
+              {buddy.username ? `@${buddy.username}` : 'RideTogether rider'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.stats}>
+          <StatTile value={String(buddy.ridesTogether)} label="Rides together" />
+          <StatTile value={String(buddy.kmTogether)} unit="km" label="Km together" />
+          <View style={styles.ageTile}>
+            <Text style={styles.ageValue}>{buddy.age != null ? buddy.age : '-'}</Text>
+            <Text style={styles.ageLabel}>Age</Text>
+          </View>
+        </View>
+
+        <Label style={styles.sectionLabel}>Bike</Label>
+        <View style={styles.bikeCard}>
+          {buddy.bike?.image ? (
+            <Image source={{ uri: buddy.bike.image }} style={styles.bikeThumb} contentFit="cover" />
+          ) : (
+            <View style={styles.bikeIcon}>
+              <MaterialIcons name="pedal-bike" size={24} color={rt.color.orangeDeep} />
+            </View>
+          )}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle} numberOfLines={1}>{buddy.bike?.name ?? 'Bike not added'}</Text>
+            <Text style={styles.cardSub} numberOfLines={1}>{bikeTitle}</Text>
+          </View>
+          {buddy.bike ? <Chip tone="orange">{buddy.bike.type.toUpperCase()}</Chip> : null}
+        </View>
+
+        {(buddy.feedbacks?.length ?? 0) > 0 && (
+          <>
+            <Label style={styles.sectionLabel}>Feedback</Label>
+            <View style={styles.feedbackList}>
+              {buddy.feedbacks.slice(0, 5).map((feedback) => (
+                <View key={feedback.id} style={styles.feedbackCard}>
+                  <View style={styles.feedbackHeader}>
+                    <Text style={styles.feedbackAuthor}>{feedback.fromName}</Text>
+                    <Text style={styles.feedbackRide} numberOfLines={1}>{feedback.rideTitle}</Text>
+                  </View>
+                  <Text style={styles.feedbackNote}>{feedback.note}</Text>
+                  <View style={styles.feedbackScores}>
+                    {feedback.effort != null ? <Chip tone="orange">Effort {feedback.effort}/10</Chip> : null}
+                    {feedback.feeling != null ? <Chip tone="neon">Feeling {feedback.feeling}/10</Chip> : null}
+                  </View>
+                </View>
+              ))}
+            </View>
+          </>
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'RT';
+}
+
+const styles = StyleSheet.create({
+  screen: { backgroundColor: rt.color.bg, flex: 1 },
+  loadingScreen: { alignItems: 'center', backgroundColor: rt.color.bg, flex: 1, justifyContent: 'center' },
+  topRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: 56,
+  },
+  topTitle: { color: rt.color.text, fontSize: 16, fontWeight: '900', letterSpacing: 0.3 },
+  circleButton: {
+    alignItems: 'center',
+    backgroundColor: rt.color.surface,
+    borderRadius: 999,
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  circleButtonGhost: { height: 40, width: 40 },
+  empty: { alignItems: 'center', flex: 1, justifyContent: 'center', paddingHorizontal: 28 },
+  emptyTitle: { color: rt.color.text, fontSize: 18, fontWeight: '900' },
+  emptySub: { color: rt.color.text2, fontSize: 13, marginTop: 6, textAlign: 'center' },
+  headerStrip: {
+    backgroundColor: rt.color.ink,
+    height: 130,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  headerStripes: {
+    flexDirection: 'row',
+    gap: 9,
+    height: 180,
+    opacity: 0.16,
+    position: 'absolute',
+    right: -20,
+    top: -26,
+    transform: [{ rotate: '24deg' }],
+    width: 160,
+  },
+  headerStripe: { backgroundColor: rt.color.orange, width: 5 },
+  headerContent: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    left: 18,
+    position: 'absolute',
+    right: 18,
+    top: 50,
+  },
+  headerButton: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 999,
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  headerButtonGhost: { height: 40, width: 40 },
+  content: { paddingBottom: 34, paddingHorizontal: 18 },
+  identityRow: {
+    alignItems: 'flex-end',
+    flexDirection: 'row',
+    gap: 14,
+    marginTop: -46,
+  },
+  identityText: { flex: 1, paddingBottom: 6, paddingTop: 32 },
+  chips: { flexDirection: 'row', gap: 6, marginBottom: 5 },
+  name: { color: rt.color.text, fontSize: 24, fontWeight: '900' },
+  profileMeta: { color: rt.color.text2, fontSize: 12, marginTop: 2 },
+  stats: {
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    marginTop: 18,
+    overflow: 'hidden',
+  },
+  ageTile: {
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 14,
+  },
+  ageValue: { color: rt.color.text, fontSize: 21, fontWeight: '900', lineHeight: 24 },
+  ageLabel: {
+    color: rt.color.text3,
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    marginTop: 5,
+    textTransform: 'uppercase',
+  },
+  sectionLabel: { marginBottom: 8, marginTop: 22 },
+  bikeCard: {
+    alignItems: 'center',
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 12,
+    padding: 12,
+  },
+  bikeIcon: {
+    alignItems: 'center',
+    backgroundColor: rt.color.orangeSoft,
+    borderRadius: 10,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  bikeThumb: { backgroundColor: rt.color.surface2, borderRadius: 10, height: 44, width: 56 },
+  cardTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
+  cardSub: { color: rt.color.text2, fontSize: 12, marginTop: 2 },
+  feedbackList: { gap: 10 },
+  feedbackCard: {
+    backgroundColor: rt.color.surface,
+    borderColor: rt.color.line,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+  },
+  feedbackHeader: { gap: 2, marginBottom: 8 },
+  feedbackAuthor: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
+  feedbackRide: { color: rt.color.text3, fontSize: 11, fontWeight: '800' },
+  feedbackNote: { color: rt.color.text, fontSize: 13, fontWeight: '700', lineHeight: 19 },
+  feedbackScores: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+});

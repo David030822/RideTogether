@@ -19,6 +19,8 @@ export const RideTheme = {
     surface2: '#F2F2EE',
     line: '#E6E6E0',
     lineStrong: '#D2D2CB',
+    featureBg: '#0B0B0C',
+    featureLine: '#1A1A1D',
     danger: '#E5484D',
     warn: '#F5A524',
     info: '#3B82F6',

@@ -2,7 +2,7 @@ import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/dat
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { Chip, Display, Label, MapPreview, PrimaryButton, rt } from '@/components/ridetogether-ui';
 import { getRide, updateRide } from '@/src/api/rides';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import type { RideType } from '@/src/types/ride';
 
 const RIDE_TYPES: RideType[] = ['ROAD', 'GRAVEL', 'MTB', 'CASUAL'];
@@ -38,9 +39,12 @@ function paceFromRange(min?: number, max?: number): PaceLabel {
 
 export default function EditRideScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const [loadingRide, setLoadingRide] = useState(true);
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
   const [type, setType] = useState<RideType>('ROAD');
   const [pace, setPace] = useState<PaceLabel>('TEMPO');
   const [maxRiders, setMaxRiders] = useState(12);
@@ -58,6 +62,7 @@ export default function EditRideScreen() {
     getRide(id)
       .then((ride) => {
         setTitle(ride.title);
+        setDescription(ride.description ?? '');
         setType(ride.type);
         setPace(paceFromRange(ride.paceMinKph, ride.paceMaxKph));
         setMaxRiders(ride.maxRiders ?? 12);
@@ -147,6 +152,7 @@ export default function EditRideScreen() {
     try {
       await updateRide(id, {
         title: title.trim(),
+        description: description.trim(),
         date: date.toISOString(),
         lat: location.lat,
         lng: location.lng,
@@ -180,9 +186,9 @@ export default function EditRideScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.topBar}>
           <Pressable onPress={() => router.back()} style={styles.circleButton}>
-            <MaterialIcons name="close" size={21} color={rt.color.text} />
+            <MaterialIcons name="close" size={21} color={colors.text} />
           </Pressable>
-          <Label color={rt.color.text}>Edit ride</Label>
+          <Label color={colors.text}>Edit ride</Label>
           <View style={{ width: 42 }} />
         </View>
 
@@ -193,12 +199,23 @@ export default function EditRideScreen() {
         <TextInput
           style={styles.bigInput}
           placeholder="e.g. Sunrise tempo loop"
-          placeholderTextColor={rt.color.text3}
+          placeholderTextColor={colors.text3}
           value={title}
           onChangeText={setTitle}
           returnKeyType="done"
         />
         <View style={styles.orangeRule} />
+
+        <Label style={styles.fieldLabel}>Description</Label>
+        <TextInput
+          style={styles.descriptionInput}
+          placeholder="What should riders know about the route, stops, or vibe?"
+          placeholderTextColor={colors.text3}
+          value={description}
+          onChangeText={setDescription}
+          multiline
+          textAlignVertical="top"
+        />
 
         <Label style={styles.fieldLabel}>Type</Label>
         <View style={styles.typeRow}>
@@ -214,7 +231,7 @@ export default function EditRideScreen() {
           <TextInput
             style={styles.locationInput}
             placeholder="Search address…"
-            placeholderTextColor={rt.color.text3}
+            placeholderTextColor={colors.text3}
             value={locationQuery}
             onChangeText={setLocationQuery}
             onSubmitEditing={handleLocationSearch}
@@ -289,11 +306,11 @@ export default function EditRideScreen() {
 
         <Label style={styles.fieldLabel}>Distance (km)</Label>
         <View style={styles.distanceCard}>
-          <MaterialIcons name="straighten" size={20} color={rt.color.text2} />
+          <MaterialIcons name="straighten" size={20} color={colors.text2} />
           <TextInput
             style={styles.distanceInput}
             placeholder="e.g. 45"
-            placeholderTextColor={rt.color.text3}
+            placeholderTextColor={colors.text3}
             keyboardType="decimal-pad"
             value={distanceKm}
             onChangeText={setDistanceKm}
@@ -304,11 +321,11 @@ export default function EditRideScreen() {
 
         <Label style={styles.fieldLabel}>Estimated duration</Label>
         <View style={styles.distanceCard}>
-          <MaterialIcons name="timer" size={20} color={rt.color.text2} />
+          <MaterialIcons name="timer" size={20} color={colors.text2} />
           <TextInput
             style={styles.distanceInput}
             placeholder="HH:MM"
-            placeholderTextColor={rt.color.text3}
+            placeholderTextColor={colors.text3}
             value={duration}
             onChangeText={(t) => setDuration(formatDurationInput(t))}
             keyboardType="numbers-and-punctuation"
@@ -343,7 +360,7 @@ export default function EditRideScreen() {
 
         <Label style={styles.fieldLabel}>Max riders</Label>
         <View style={styles.capacityCard}>
-          <MaterialIcons name="groups" size={20} color={rt.color.text2} />
+          <MaterialIcons name="groups" size={20} color={colors.text2} />
           <Text style={styles.capacity}>{maxRiders}</Text>
           <View style={{ flex: 1 }} />
           <TouchableOpacity style={styles.stepperLight} onPress={() => setMaxRiders((n) => Math.max(2, n - 1))}>
@@ -408,169 +425,184 @@ function formatDayDiff(d: Date) {
   return `in ${diff} days`;
 }
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: rt.color.bg, flex: 1 },
-  center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
-  content: { paddingBottom: 120, paddingHorizontal: 18, paddingTop: 56 },
-  topBar: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
-  circleButton: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    height: 42,
-    justifyContent: 'center',
-    width: 42,
-  },
-  subcopy: { color: rt.color.text2, fontSize: 13, lineHeight: 19, marginBottom: 24, marginTop: 6 },
-  fieldLabel: { marginBottom: 8, marginTop: 22 },
-  smallLabel: { marginBottom: 8 },
-  bigInput: { color: rt.color.text, fontSize: 26, fontWeight: '900', paddingVertical: 0 },
-  orangeRule: { backgroundColor: rt.color.orange, height: 2, marginTop: 5, width: 60 },
-  typeRow: { flexDirection: 'row', gap: 8 },
-  typeActive: { alignItems: 'center', backgroundColor: rt.color.ink, borderRadius: 10, flex: 1, paddingVertical: 12 },
-  type: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    flex: 1,
-    paddingVertical: 12,
-  },
-  typeActiveText: { color: rt.color.white, fontSize: 11, fontWeight: '900' },
-  typeText: { color: rt.color.text, fontSize: 11, fontWeight: '900' },
-  locationSearchRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 8,
-  },
-  locationInput: {
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    color: rt.color.text,
-    flex: 1,
-    fontSize: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  searchBtn: {
-    alignItems: 'center',
-    backgroundColor: rt.color.orange,
-    borderRadius: 12,
-    height: 48,
-    justifyContent: 'center',
-    width: 48,
-  },
-  currentLocLink: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 5,
-    marginBottom: 10,
-    marginTop: 8,
-  },
-  currentLocText: { color: rt.color.orange, fontSize: 12, fontWeight: '800' },
-  locationCard: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 8,
-    padding: 14,
-  },
-  iconTile: { alignItems: 'center', backgroundColor: rt.color.orangeSoft, borderRadius: 10, height: 40, justifyContent: 'center', width: 40 },
-  locationTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
-  locationSub: { color: rt.color.text2, fontSize: 12, marginTop: 2 },
-  mapCard: { borderColor: rt.color.line, borderRadius: 14, borderWidth: 1.5, height: 110, marginTop: 8, overflow: 'hidden' },
-  twoCol: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  infoCard: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    flexDirection: 'row',
-    gap: 10,
-    padding: 14,
-  },
-  infoTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
-  infoSub: { color: rt.color.text3, fontSize: 11 },
-  pickerWrap: {
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    marginTop: 10,
-    overflow: 'hidden',
-  },
-  iosPicker: { height: 180 },
-  pickerDone: {
-    alignItems: 'center',
-    borderTopColor: rt.color.line,
-    borderTopWidth: 1,
-    paddingVertical: 12,
-  },
-  pickerDoneText: { color: rt.color.orange, fontSize: 15, fontWeight: '900' },
-  distanceCard: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    flexDirection: 'row',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  distanceInput: { color: rt.color.text, flex: 1, fontSize: 22, fontWeight: '900' },
-  distanceUnit: { color: rt.color.text3, fontSize: 13, fontWeight: '700' },
-  paceCard: { backgroundColor: rt.color.surface, borderColor: rt.color.line, borderRadius: 14, borderWidth: 1.5, padding: 14 },
-  paceHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 13 },
-  paceValue: { color: rt.color.orange, fontSize: 22, fontWeight: '900' },
-  paceUnit: { color: rt.color.text3, fontSize: 11 },
-  paceRow: { flexDirection: 'row', gap: 6 },
-  paceOption: {
-    alignItems: 'center',
-    borderColor: rt.color.line,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    flex: 1,
-    paddingVertical: 8,
-  },
-  paceOptionActive: { backgroundColor: rt.color.ink, borderColor: rt.color.ink },
-  sliderLabel: { color: rt.color.text3, fontSize: 10, fontWeight: '800' },
-  sliderLabelActive: { color: rt.color.white },
-  capacityCard: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    flexDirection: 'row',
-    gap: 14,
-    padding: 14,
-  },
-  capacity: { color: rt.color.text, fontSize: 22, fontWeight: '900' },
-  stepperLight: { alignItems: 'center', borderColor: rt.color.line, borderRadius: 8, borderWidth: 1.5, height: 32, justifyContent: 'center', width: 32 },
-  stepperDark: { alignItems: 'center', backgroundColor: rt.color.ink, borderRadius: 8, height: 32, justifyContent: 'center', width: 32 },
-  stepperText: { color: rt.color.text2, fontSize: 18 },
-  stepperDarkText: { color: rt.color.white, fontSize: 18 },
-  fixedCta: {
-    backgroundColor: rt.color.surface,
-    borderTopColor: rt.color.line,
-    borderTopWidth: 1,
-    bottom: 0,
-    left: 0,
-    paddingBottom: 28,
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    position: 'absolute',
-    right: 0,
-  },
-});
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: { backgroundColor: colors.bg, flex: 1 },
+    center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
+    content: { paddingBottom: 120, paddingHorizontal: 18, paddingTop: 56 },
+    topBar: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
+    circleButton: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      height: 42,
+      justifyContent: 'center',
+      width: 42,
+    },
+    subcopy: { color: colors.text2, fontSize: 13, lineHeight: 19, marginBottom: 24, marginTop: 6 },
+    fieldLabel: { marginBottom: 8, marginTop: 22 },
+    smallLabel: { marginBottom: 8 },
+    bigInput: { color: colors.text, fontSize: 26, fontWeight: '900', paddingVertical: 0 },
+    descriptionInput: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '800',
+      lineHeight: 22,
+      minHeight: 96,
+      paddingHorizontal: 14,
+      paddingTop: 12,
+    },
+    orangeRule: { backgroundColor: rt.color.orange, height: 2, marginTop: 5, width: 60 },
+    typeRow: { flexDirection: 'row', gap: 8 },
+    typeActive: { alignItems: 'center', backgroundColor: rt.color.ink, borderRadius: 10, flex: 1, paddingVertical: 12 },
+    type: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 10,
+      borderWidth: 1.5,
+      flex: 1,
+      paddingVertical: 12,
+    },
+    typeActiveText: { color: rt.color.white, fontSize: 11, fontWeight: '900' },
+    typeText: { color: colors.text, fontSize: 11, fontWeight: '900' },
+    locationSearchRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: 8,
+    },
+    locationInput: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      color: colors.text,
+      flex: 1,
+      fontSize: 14,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    searchBtn: {
+      alignItems: 'center',
+      backgroundColor: rt.color.orange,
+      borderRadius: 12,
+      height: 48,
+      justifyContent: 'center',
+      width: 48,
+    },
+    currentLocLink: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: 5,
+      marginBottom: 10,
+      marginTop: 8,
+    },
+    currentLocText: { color: rt.color.orange, fontSize: 12, fontWeight: '800' },
+    locationCard: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      gap: 12,
+      marginBottom: 8,
+      padding: 14,
+    },
+    iconTile: { alignItems: 'center', backgroundColor: rt.color.orangeSoft, borderRadius: 10, height: 40, justifyContent: 'center', width: 40 },
+    locationTitle: { color: colors.text, fontSize: 14, fontWeight: '900' },
+    locationSub: { color: colors.text2, fontSize: 12, marginTop: 2 },
+    mapCard: { borderColor: colors.line, borderRadius: 14, borderWidth: 1.5, height: 110, marginTop: 8, overflow: 'hidden' },
+    twoCol: { flexDirection: 'row', gap: 10, marginTop: 16 },
+    infoCard: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      gap: 10,
+      padding: 14,
+    },
+    infoTitle: { color: colors.text, fontSize: 14, fontWeight: '900' },
+    infoSub: { color: colors.text3, fontSize: 11 },
+    pickerWrap: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      marginTop: 10,
+      overflow: 'hidden',
+    },
+    iosPicker: { height: 180 },
+    pickerDone: {
+      alignItems: 'center',
+      borderTopColor: colors.line,
+      borderTopWidth: 1,
+      paddingVertical: 12,
+    },
+    pickerDoneText: { color: rt.color.orange, fontSize: 15, fontWeight: '900' },
+    distanceCard: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      gap: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    distanceInput: { color: colors.text, flex: 1, fontSize: 22, fontWeight: '900' },
+    distanceUnit: { color: colors.text3, fontSize: 13, fontWeight: '700' },
+    paceCard: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 14, borderWidth: 1.5, padding: 14 },
+    paceHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 13 },
+    paceValue: { color: rt.color.orange, fontSize: 22, fontWeight: '900' },
+    paceUnit: { color: colors.text3, fontSize: 11 },
+    paceRow: { flexDirection: 'row', gap: 6 },
+    paceOption: {
+      alignItems: 'center',
+      borderColor: colors.line,
+      borderRadius: 8,
+      borderWidth: 1.5,
+      flex: 1,
+      paddingVertical: 8,
+    },
+    paceOptionActive: { backgroundColor: rt.color.ink, borderColor: rt.color.ink },
+    sliderLabel: { color: colors.text3, fontSize: 10, fontWeight: '800' },
+    sliderLabelActive: { color: rt.color.white },
+    capacityCard: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      gap: 14,
+      padding: 14,
+    },
+    capacity: { color: colors.text, fontSize: 22, fontWeight: '900' },
+    stepperLight: { alignItems: 'center', borderColor: colors.line, borderRadius: 8, borderWidth: 1.5, height: 32, justifyContent: 'center', width: 32 },
+    stepperDark: { alignItems: 'center', backgroundColor: rt.color.ink, borderRadius: 8, height: 32, justifyContent: 'center', width: 32 },
+    stepperText: { color: colors.text2, fontSize: 18 },
+    stepperDarkText: { color: rt.color.white, fontSize: 18 },
+    fixedCta: {
+      backgroundColor: colors.surface,
+      borderTopColor: colors.line,
+      borderTopWidth: 1,
+      bottom: 0,
+      left: 0,
+      paddingBottom: 28,
+      paddingHorizontal: 18,
+      paddingTop: 14,
+      position: 'absolute',
+      right: 0,
+    },
+  });
+}

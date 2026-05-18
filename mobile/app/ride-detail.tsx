@@ -1,8 +1,22 @@
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect } from '@react-navigation/native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import {
   Avatar,
   Chip,
@@ -17,20 +31,46 @@ import {
 } from '@/components/ridetogether-ui';
 import { completeRide, deleteRide, getRide, joinRide, leaveRide, missRide } from '@/src/api/rides';
 import { useSession } from '@/src/context/AuthContext';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import type { Ride, RideUser } from '@/src/types/ride';
 
 export default function RideDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useSession();
+  const { colors } = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const completePanelScrollRef = useRef<ScrollView>(null);
   const [ride, setRide] = useState<Ride | null>(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [submittingComplete, setSubmittingComplete] = useState(false);
   const [actualDist, setActualDist] = useState('');
-  const [actualDur, setActualDur] = useState('');
+  const [actualDurationMin, setActualDurationMin] = useState<number | null>(null);
+  const [showDurationPicker, setShowDurationPicker] = useState(false);
+  const [effort, setEffort] = useState(5);
+  const [feeling, setFeeling] = useState(7);
+  const [completionNotes, setCompletionNotes] = useState('');
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const myUserId = token ? parseUserId(token) : null;
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSubscription = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideSubscription = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -66,18 +106,18 @@ export default function RideDetailScreen() {
     if (actualDist && (isNaN(parsedDist!) || parsedDist! <= 0)) {
       Alert.alert('Invalid distance', 'Enter a positive number.'); return;
     }
-    const parsedDur = actualDur ? parseHHMM(actualDur) : undefined;
-    if (actualDur && parsedDur === null) {
-      Alert.alert('Invalid duration', 'Use HH:MM format, e.g. 01:30'); return;
-    }
     setSubmittingComplete(true);
     try {
       const updated = await completeRide(id, {
         actualDistanceKm: parsedDist,
-        actualDurationMin: parsedDur ?? undefined,
+        actualDurationMin: actualDurationMin ?? undefined,
+        effort,
+        feeling,
+        notes: completionNotes.trim() || undefined,
       });
       setRide(updated);
       setCompleting(false);
+      setCompletionNotes('');
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Something went wrong.';
       Alert.alert('Error', String(msg));
@@ -151,10 +191,25 @@ export default function RideDetailScreen() {
 
   const rideDate = new Date(ride.date);
   const paceStr = ride.paceMinKph && ride.paceMaxKph ? `${ride.paceMinKph}–${ride.paceMaxKph}` : '—';
+  const completePanelMaxHeight = keyboardHeight > 0
+    ? Math.max(300, windowHeight - keyboardHeight - 12)
+    : undefined;
+  const openCompletePanel = () => {
+    setActualDist(ride.actualDistanceKm ? String(ride.actualDistanceKm) : ride.distanceKm ? String(ride.distanceKm) : '');
+    setActualDurationMin(ride.actualDurationMin ?? ride.estimatedDurationMin ?? 90);
+    setEffort(ride.effort ?? 5);
+    setFeeling(ride.feeling ?? 7);
+    setCompletionNotes(ride.completionNote ?? '');
+    setCompleting(true);
+  };
 
   return (
-    <View style={styles.screen}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, completing && { paddingBottom: 220 }]}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={0}
+    >
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.content, completing && { paddingBottom: 560 }]}>
         <View style={styles.hero}>
           <PhotoBlock seed={ride._id.charCodeAt(0) % 6} label={rideDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase()} />
           <View style={styles.heroOverlay} />
@@ -233,7 +288,10 @@ export default function RideDetailScreen() {
           {ride.description && (
             <>
               <Label style={styles.sectionLabel}>About this ride</Label>
-              <Text style={styles.description}>{ride.description}</Text>
+              <View style={styles.descriptionCard}>
+                <View style={styles.descriptionAccent} />
+                <Text style={styles.description}>{ride.description}</Text>
+              </View>
             </>
           )}
 
@@ -265,38 +323,89 @@ export default function RideDetailScreen() {
       </ScrollView>
 
       {completing ? (
-        <View style={[styles.fixedCta, styles.fixedCtaExpanded]}>
-          <Text style={styles.completePanelTitle}>Actual ride data</Text>
-          <View style={styles.completePanelRow}>
-            <View style={{ flex: 1 }}>
-              <Label style={{ marginBottom: 6 }}>Distance (km)</Label>
-              <TextInput
-                style={styles.completeInput}
-                placeholder={ride.distanceKm ? String(ride.distanceKm) : 'km'}
-                placeholderTextColor={rt.color.text3}
-                keyboardType="decimal-pad"
-                value={actualDist}
-                onChangeText={setActualDist}
-              />
+        <View
+          style={[
+            styles.fixedCta,
+            styles.fixedCtaExpanded,
+            keyboardHeight > 0 && {
+              bottom: keyboardHeight,
+              maxHeight: completePanelMaxHeight,
+              paddingBottom: 14,
+            },
+          ]}
+        >
+          <ScrollView
+            ref={completePanelScrollRef}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.completeSheetContent}
+          >
+            <Text style={styles.completePanelTitle}>Actual ride data</Text>
+            <View style={styles.completePanelRow}>
+              <View style={{ flex: 1 }}>
+                <Label style={{ marginBottom: 6 }}>Distance (km)</Label>
+                <TextInput
+                  style={styles.completeInput}
+                  placeholder={ride.distanceKm ? String(ride.distanceKm) : 'km'}
+                  placeholderTextColor={colors.text3}
+                  keyboardType="decimal-pad"
+                  value={actualDist}
+                  onChangeText={setActualDist}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Label style={{ marginBottom: 6 }}>Duration</Label>
+                <Pressable style={styles.durationPickerButton} onPress={() => setShowDurationPicker(true)}>
+                  <MaterialIcons name="timer" size={18} color={rt.color.orange} />
+                  <Text style={styles.durationPickerValue}>{minsToHHMM(actualDurationMin ?? 0)}</Text>
+                </Pressable>
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Label style={{ marginBottom: 6 }}>Duration</Label>
-              <TextInput
-                style={styles.completeInput}
-                placeholder={ride.estimatedDurationMin ? minsToHHMM(ride.estimatedDurationMin) : 'HH:MM'}
-                placeholderTextColor={rt.color.text3}
-                value={actualDur}
-                onChangeText={(t) => setActualDur(formatDurationInput(t))}
-                maxLength={5}
-              />
+            {showDurationPicker && (
+              <View style={styles.completePickerWrap}>
+                <DateTimePicker
+                  value={durationToDate(actualDurationMin ?? ride.estimatedDurationMin ?? 90)}
+                  mode="time"
+                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                  is24Hour
+                  onChange={(event, selected) => {
+                    if (Platform.OS === 'android') setShowDurationPicker(false);
+                    handleDurationPickerChange(event, selected, setActualDurationMin, setShowDurationPicker);
+                  }}
+                  style={Platform.OS === 'ios' ? styles.completeIosPicker : undefined}
+                  themeVariant="light"
+                />
+                {Platform.OS === 'ios' && (
+                  <Pressable onPress={() => setShowDurationPicker(false)} style={styles.pickerDone}>
+                    <Text style={styles.pickerDoneText}>Done</Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
+            <RatingSlider colors={colors} label="Effort" value={effort} onChange={setEffort} lowLabel="Easy" highLabel="Brutal" />
+            <RatingSlider colors={colors} label="Feeling" value={feeling} onChange={setFeeling} lowLabel="Flat" highLabel="Strong" reverse />
+            <Label style={{ marginBottom: 6, marginTop: 12 }}>
+              {isCreator ? 'Private notes' : 'Feedback for the host'}
+            </Label>
+            <TextInput
+              style={[styles.completeInput, styles.notesInput]}
+              placeholder={isCreator ? 'Notes visible only to you' : 'Optional public feedback'}
+              placeholderTextColor={colors.text3}
+              value={completionNotes}
+              onChangeText={setCompletionNotes}
+              onFocus={() => {
+                setTimeout(() => completePanelScrollRef.current?.scrollToEnd({ animated: true }), 120);
+              }}
+              multiline
+              textAlignVertical="top"
+            />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <GhostButton style={{ flex: 1 }} onPress={() => setCompleting(false)}>Cancel</GhostButton>
+              <PrimaryButton style={{ flex: 1 }} onPress={handleComplete} disabled={submittingComplete}>
+                {submittingComplete ? '…' : 'Confirm'}
+              </PrimaryButton>
             </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-            <GhostButton style={{ flex: 1 }} onPress={() => setCompleting(false)}>Cancel</GhostButton>
-            <PrimaryButton style={{ flex: 1 }} onPress={handleComplete} disabled={submittingComplete}>
-              {submittingComplete ? '…' : 'Confirm'}
-            </PrimaryButton>
-          </View>
+          </ScrollView>
         </View>
       ) : ride.completed ? (
         <View style={styles.fixedCta}>
@@ -317,7 +426,7 @@ export default function RideDetailScreen() {
       ) : ride.missed ? (
         <View style={styles.fixedCta}>
           <View style={{ flex: 1 }}>
-            <Label color={rt.color.text2}>Missed</Label>
+            <Label color={colors.text2}>Missed</Label>
             <Text style={styles.spots}>Skipped</Text>
           </View>
           {isCreator && (
@@ -338,7 +447,7 @@ export default function RideDetailScreen() {
           <View style={{ flex: 1.3, gap: 8 }}>
             {canComplete && (
               <View style={{ flexDirection: 'row', gap: 6 }}>
-                <PrimaryButton style={{ flex: 1 }} onPress={() => setCompleting(true)}>Complete</PrimaryButton>
+                <PrimaryButton style={{ flex: 1 }} onPress={openCompletePanel}>Complete</PrimaryButton>
                 <Pressable
                   onPress={handleMissed}
                   disabled={joining}
@@ -362,7 +471,7 @@ export default function RideDetailScreen() {
             </Text>
           </View>
           <View style={{ flex: 1.3, flexDirection: 'row', gap: 6 }}>
-            <PrimaryButton style={{ flex: 1 }} onPress={() => setCompleting(true)}>
+            <PrimaryButton style={{ flex: 1 }} onPress={openCompletePanel}>
               Complete
             </PrimaryButton>
             <Pressable
@@ -393,17 +502,8 @@ export default function RideDetailScreen() {
           </PrimaryButton>
         </View>
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
-}
-
-function parseHHMM(str: string): number | null {
-  const parts = str.split(':');
-  if (parts.length !== 2) return null;
-  const h = parseInt(parts[0], 10);
-  const m = parseInt(parts[1], 10);
-  if (isNaN(h) || isNaN(m) || m < 0 || m > 59 || h < 0) return null;
-  return h * 60 + m;
 }
 
 function minsToHHMM(mins: number): string {
@@ -412,10 +512,24 @@ function minsToHHMM(mins: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-function formatDurationInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 4);
-  if (digits.length <= 2) return digits;
-  return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+function durationToDate(mins: number): Date {
+  const date = new Date();
+  date.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+  return date;
+}
+
+function handleDurationPickerChange(
+  event: DateTimePickerEvent,
+  selected: Date | undefined,
+  setDuration: (mins: number) => void,
+  setVisible: (visible: boolean) => void,
+) {
+  if (event.type === 'dismissed') {
+    setVisible(false);
+    return;
+  }
+  if (!selected) return;
+  setDuration(selected.getHours() * 60 + selected.getMinutes());
 }
 
 function formatTime(iso: string) {
@@ -440,86 +554,249 @@ function parseUserId(token: string): string | null {
   }
 }
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: rt.color.bg, flex: 1 },
-  center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
-  errorText: { color: rt.color.text2, fontSize: 16 },
-  content: { paddingBottom: 112 },
-  hero: { height: 320, position: 'relative' },
-  heroOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(11,11,12,0.28)' },
-  nav: { flexDirection: 'row', justifyContent: 'space-between', left: 16, position: 'absolute', right: 16, top: 56 },
-  navActions: { flexDirection: 'row', gap: 8 },
-  deleteButton: { alignItems: 'center', backgroundColor: 'rgba(229,72,77,0.75)', borderRadius: 999, height: 36, justifyContent: 'center', width: 36 },
-  heroText: { bottom: 18, left: 18, position: 'absolute', right: 18 },
-  badges: { flexDirection: 'row', gap: 6, marginBottom: 10 },
-  title: { color: rt.color.white, fontSize: 36, fontWeight: '900', lineHeight: 40 },
-  heroLocation: { alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 14 },
-  heroLocationText: { color: 'rgba(255,255,255,0.86)', fontSize: 13 },
-  statsStrip: { backgroundColor: rt.color.surface, borderBottomColor: rt.color.line, borderBottomWidth: 1, flexDirection: 'row' },
-  body: { padding: 18 },
-  timeCard: { alignItems: 'center', backgroundColor: rt.color.ink, borderRadius: 18, flexDirection: 'row', justifyContent: 'space-between', padding: 18 },
-  countdown: { color: rt.color.white, fontSize: 30, fontWeight: '900', lineHeight: 34, marginTop: 4 },
-  timeMeta: { color: 'rgba(255,255,255,0.66)', fontSize: 12, marginTop: 4 },
-  dateTile: { alignItems: 'center', backgroundColor: rt.color.orange, borderRadius: 12, height: 56, justifyContent: 'center', width: 56 },
-  dateDay: { color: rt.color.white, fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
-  dateNum: { color: rt.color.white, fontSize: 22, fontWeight: '900' },
-  sectionLabel: { marginBottom: 10, marginTop: 24 },
-  hostRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
-  hostName: { color: rt.color.text, fontSize: 15, fontWeight: '900' },
-  hostMeta: { color: rt.color.text2, fontSize: 12, marginTop: 2 },
-  description: { color: rt.color.text, fontSize: 14, lineHeight: 22 },
-  ridersHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12, marginTop: 24 },
-  riderGrid: { flexDirection: 'row', justifyContent: 'space-between' },
-  rider: { alignItems: 'center', gap: 4 },
-  riderName: { color: rt.color.text2, fontSize: 10, fontWeight: '800' },
-  progressTrack: { backgroundColor: rt.color.line, borderRadius: 999, height: 8, marginTop: 16, overflow: 'hidden' },
-  progressFill: { backgroundColor: rt.color.orange, borderRadius: 999, height: '100%' },
-  progressText: { color: rt.color.text2, fontSize: 11, marginTop: 7 },
-  fixedCta: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderTopColor: rt.color.line,
-    borderTopWidth: 1,
-    bottom: 0,
-    flexDirection: 'row',
-    gap: 10,
-    left: 0,
-    paddingBottom: 28,
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    position: 'absolute',
-    right: 0,
-  },
-  fixedCtaExpanded: {
-    alignItems: 'stretch',
-    flexDirection: 'column',
-    gap: 0,
-  },
-  spots: { color: rt.color.text, fontSize: 22, fontWeight: '900' },
-  spotsSub: { color: rt.color.text2, fontSize: 12, fontWeight: '500' },
-  durationMeta: { color: rt.color.neon, fontSize: 11, fontWeight: '800', marginTop: 4 },
-  completePanelTitle: { color: rt.color.text, fontSize: 13, fontWeight: '900', marginBottom: 10 },
-  completePanelRow: { flexDirection: 'row', gap: 10 },
-  completeInput: {
-    backgroundColor: rt.color.bg,
-    borderColor: rt.color.line,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    color: rt.color.text,
-    fontSize: 16,
-    fontWeight: '800',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  missButton: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    flex: 1,
-    height: 52,
-    justifyContent: 'center',
-  },
-  missButtonText: { color: rt.color.text2, fontSize: 13, fontWeight: '900' },
-});
+function RatingSlider({
+  colors,
+  label,
+  value,
+  onChange,
+  lowLabel,
+  highLabel,
+  reverse = false,
+}: {
+  colors: RtColors;
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  lowLabel: string;
+  highLabel: string;
+  reverse?: boolean;
+}) {
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const descriptor = ratingDescriptor(label, value);
+  return (
+    <View style={styles.ratingBlock}>
+      <View style={styles.ratingHeader}>
+        <Text style={styles.ratingTitle}>
+          {label} <Text style={[styles.ratingDescriptor, { color: ratingColor(value, reverse) }]}>{descriptor}</Text>
+        </Text>
+        <Text style={[styles.ratingValue, { color: ratingColor(value, reverse) }]}>{value}/10</Text>
+      </View>
+      <View style={styles.ratingTrack}>
+        {Array.from({ length: 10 }).map((_, index) => {
+          const score = index + 1;
+          const active = score <= value;
+          return (
+            <Pressable
+              key={score}
+              accessibilityRole="adjustable"
+              onPress={() => onChange(score)}
+              style={[
+                styles.ratingSegment,
+                { backgroundColor: active ? ratingColor(score, reverse) : colors.line },
+              ]}
+            />
+          );
+        })}
+      </View>
+      <View style={styles.ratingScale}>
+        <Text style={styles.ratingScaleText}>{lowLabel}</Text>
+        <Text style={styles.ratingScaleText}>{highLabel}</Text>
+      </View>
+    </View>
+  );
+}
+
+function ratingColor(value: number, reverse = false): string {
+  const palette = reverse
+    ? ['#E5484D', '#EA6A2A', '#F5A524', '#8FBF26', '#39A96B']
+    : ['#39A96B', '#8FBF26', '#F5A524', '#EA6A2A', '#E5484D'];
+  const index = Math.min(palette.length - 1, Math.max(0, Math.floor((value - 1) / 2)));
+  return palette[index];
+}
+
+function ratingDescriptor(label: string, value: number): string {
+  const bucket = Math.min(4, Math.max(0, Math.floor((value - 1) / 2)));
+  if (label === 'Feeling') {
+    return ['Empty', 'Heavy', 'Okay', 'Strong', 'Flying'][bucket];
+  }
+  return ['Easy', 'Steady', 'Working', 'Hard', 'Brutal'][bucket];
+}
+
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: { backgroundColor: colors.bg, flex: 1 },
+    center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
+    errorText: { color: colors.text2, fontSize: 16 },
+    content: { paddingBottom: 112 },
+    hero: { height: 320, position: 'relative' },
+    heroOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(11,11,12,0.28)' },
+    nav: { flexDirection: 'row', justifyContent: 'space-between', left: 16, position: 'absolute', right: 16, top: 56 },
+    navActions: { flexDirection: 'row', gap: 8 },
+    deleteButton: { alignItems: 'center', backgroundColor: 'rgba(229,72,77,0.75)', borderRadius: 999, height: 36, justifyContent: 'center', width: 36 },
+    heroText: { bottom: 18, left: 18, position: 'absolute', right: 18 },
+    badges: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+    title: { color: rt.color.white, fontSize: 36, fontWeight: '900', lineHeight: 40 },
+    heroLocation: { alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 14 },
+    heroLocationText: { color: 'rgba(255,255,255,0.86)', fontSize: 13 },
+    statsStrip: { backgroundColor: colors.surface, borderBottomColor: colors.line, borderBottomWidth: 1, flexDirection: 'row' },
+    body: { padding: 18 },
+    timeCard: { alignItems: 'center', backgroundColor: colors.featureBg, borderRadius: 18, flexDirection: 'row', justifyContent: 'space-between', padding: 18 },
+    countdown: { color: rt.color.white, fontSize: 30, fontWeight: '900', lineHeight: 34, marginTop: 4 },
+    timeMeta: { color: 'rgba(255,255,255,0.66)', fontSize: 12, marginTop: 4 },
+    dateTile: { alignItems: 'center', backgroundColor: rt.color.orange, borderRadius: 12, height: 56, justifyContent: 'center', width: 56 },
+    dateDay: { color: rt.color.white, fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
+    dateNum: { color: rt.color.white, fontSize: 22, fontWeight: '900' },
+    sectionLabel: { marginBottom: 10, marginTop: 24 },
+    hostRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+    hostName: { color: colors.text, fontSize: 15, fontWeight: '900' },
+    hostMeta: { color: colors.text2, fontSize: 12, marginTop: 2 },
+    descriptionCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1,
+      flexDirection: 'row',
+      gap: 12,
+      overflow: 'hidden',
+      padding: 14,
+    },
+    descriptionAccent: {
+      backgroundColor: rt.color.orange,
+      borderRadius: 999,
+      width: 4,
+    },
+    description: {
+      color: colors.text,
+      flex: 1,
+      fontSize: 15,
+      fontStyle: 'italic',
+      fontWeight: '800',
+      lineHeight: 23,
+    },
+    ridersHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12, marginTop: 24 },
+    riderGrid: { flexDirection: 'row', justifyContent: 'space-between' },
+    rider: { alignItems: 'center', gap: 4 },
+    riderName: { color: colors.text2, fontSize: 10, fontWeight: '800' },
+    progressTrack: { backgroundColor: colors.line, borderRadius: 999, height: 8, marginTop: 16, overflow: 'hidden' },
+    progressFill: { backgroundColor: rt.color.orange, borderRadius: 999, height: '100%' },
+    progressText: { color: colors.text2, fontSize: 11, marginTop: 7 },
+    fixedCta: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderTopColor: colors.line,
+      borderTopWidth: 1,
+      bottom: 0,
+      flexDirection: 'row',
+      gap: 10,
+      left: 0,
+      paddingBottom: 28,
+      paddingHorizontal: 18,
+      paddingTop: 14,
+      position: 'absolute',
+      right: 0,
+    },
+    fixedCtaExpanded: {
+      alignItems: 'stretch',
+      flexDirection: 'column',
+      gap: 0,
+    },
+    completeSheetContent: {
+      paddingBottom: 2,
+    },
+    spots: { color: colors.text, fontSize: 22, fontWeight: '900' },
+    spotsSub: { color: colors.text2, fontSize: 12, fontWeight: '500' },
+    durationMeta: { color: rt.color.neon, fontSize: 11, fontWeight: '800', marginTop: 4 },
+    completePanelTitle: { color: colors.text, fontSize: 13, fontWeight: '900', marginBottom: 10 },
+    completePanelRow: { flexDirection: 'row', gap: 10 },
+    completeInput: {
+      backgroundColor: colors.bg,
+      borderColor: colors.line,
+      borderRadius: 10,
+      borderWidth: 1.5,
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '800',
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    durationPickerButton: {
+      alignItems: 'center',
+      backgroundColor: colors.bg,
+      borderColor: colors.line,
+      borderRadius: 10,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      gap: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    durationPickerValue: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '900',
+    },
+    completePickerWrap: {
+      backgroundColor: colors.bg,
+      borderColor: colors.line,
+      borderRadius: 12,
+      borderWidth: 1,
+      marginTop: 10,
+      overflow: 'hidden',
+    },
+    completeIosPicker: { height: 136 },
+    pickerDone: {
+      alignItems: 'center',
+      borderTopColor: colors.line,
+      borderTopWidth: 1,
+      paddingVertical: 10,
+    },
+    pickerDoneText: { color: rt.color.orange, fontSize: 14, fontWeight: '900' },
+    ratingBlock: { marginTop: 12 },
+    ratingHeader: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 7,
+    },
+    ratingTitle: {
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: '900',
+      textTransform: 'uppercase',
+    },
+    ratingDescriptor: {
+      fontSize: 13,
+      fontStyle: 'italic',
+      fontWeight: '900',
+      textTransform: 'none',
+    },
+    ratingValue: { fontSize: 14, fontWeight: '900' },
+    ratingTrack: { flexDirection: 'row', gap: 4 },
+    ratingSegment: {
+      borderRadius: 999,
+      flex: 1,
+      height: 12,
+    },
+    ratingScale: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginTop: 5,
+    },
+    ratingScaleText: { color: colors.text3, fontSize: 10, fontWeight: '800' },
+    notesInput: {
+      minHeight: 72,
+      paddingTop: 10,
+    },
+    missButton: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      flex: 1,
+      height: 52,
+      justifyContent: 'center',
+    },
+    missButtonText: { color: colors.text2, fontSize: 13, fontWeight: '900' },
+  });
+}

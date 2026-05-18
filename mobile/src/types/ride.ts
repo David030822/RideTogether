@@ -26,6 +26,9 @@ export interface Ride {
   actualDistanceKm?: number;
   actualDurationMin?: number;
   avgSpeedKph?: number;
+  effort?: number;
+  feeling?: number;
+  completionNote?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -63,6 +66,9 @@ export interface UpdateRidePayload {
 export interface CompleteRidePayload {
   actualDistanceKm?: number;
   actualDurationMin?: number;
+  effort?: number;
+  feeling?: number;
+  notes?: string;
 }
 
 export interface MyRidesResponse {

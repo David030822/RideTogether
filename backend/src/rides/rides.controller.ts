@@ -39,6 +39,21 @@ export class RidesController {
     return this.ridesService.findMyRides(req.user.userId);
   }
 
+  @Get('buddies')
+  findBuddies(@Request() req: { user: { userId: string } }) {
+    return this.ridesService.findRideBuddies(req.user.userId);
+  }
+
+  @Get('buddies/:buddyId')
+  findBuddy(@Param('buddyId') buddyId: string, @Request() req: { user: { userId: string } }) {
+    return this.ridesService.findRideBuddy(req.user.userId, buddyId);
+  }
+
+  @Get('feedbacks/me')
+  findMyFeedbacks(@Request() req: { user: { userId: string } }) {
+    return this.ridesService.findMyPublicFeedbacks(req.user.userId);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.ridesService.findById(id);

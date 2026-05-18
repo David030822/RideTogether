@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { BikeType } from './bikes';
 
 export type Gender = 'male' | 'female' | 'other';
 
@@ -24,6 +25,37 @@ export type UpdateProfilePayload = Partial<{
   weightKg: number | null;
 }>;
 
+export type RideBuddyBike = {
+  id: string;
+  name: string;
+  brand: string;
+  model: string;
+  type: BikeType;
+  image: string | null;
+};
+
+export type RideBuddy = {
+  id: string;
+  name: string;
+  username: string | null;
+  age: number | null;
+  ridesTogether: number;
+  kmTogether: number;
+  bike: RideBuddyBike | null;
+  feedbacks: RideFeedback[];
+};
+
+export type RideFeedback = {
+  id: string;
+  fromUserId: string;
+  fromName: string;
+  rideTitle: string;
+  note: string;
+  effort: number | null;
+  feeling: number | null;
+  createdAt: string;
+};
+
 export async function getMe(): Promise<UserProfile> {
   const { data } = await apiClient.get<UserProfile>('/auth/me');
   return data;
@@ -36,4 +68,19 @@ export async function updateMe(payload: UpdateProfilePayload): Promise<UserProfi
 
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   await apiClient.post('/auth/password', { currentPassword, newPassword });
+}
+
+export async function getRideBuddies(): Promise<RideBuddy[]> {
+  const { data } = await apiClient.get<RideBuddy[]>('/rides/buddies');
+  return data;
+}
+
+export async function getRideBuddy(id: string): Promise<RideBuddy> {
+  const { data } = await apiClient.get<RideBuddy>(`/rides/buddies/${id}`);
+  return data;
+}
+
+export async function getMyRideFeedbacks(): Promise<RideFeedback[]> {
+  const { data } = await apiClient.get<RideFeedback[]>('/rides/feedbacks/me');
+  return data;
 }

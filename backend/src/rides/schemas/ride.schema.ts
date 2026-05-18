@@ -16,6 +16,26 @@ class GeoPoint {
 
 export type RideType = 'ROAD' | 'GRAVEL' | 'MTB' | 'CASUAL';
 
+class RideFeedback {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  fromUserId!: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  hostId!: Types.ObjectId;
+
+  @Prop({ type: String, required: true, trim: true })
+  note!: string;
+
+  @Prop({ type: Number, min: 1, max: 10 })
+  effort?: number;
+
+  @Prop({ type: Number, min: 1, max: 10 })
+  feeling?: number;
+
+  @Prop({ type: Date, default: Date.now })
+  createdAt!: Date;
+}
+
 @Schema({ timestamps: true })
 export class Ride {
   @Prop({ required: true, trim: true })
@@ -72,6 +92,21 @@ export class Ride {
 
   @Prop({ type: Number, min: 0 })
   avgSpeedKph?: number;
+
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  completedBy?: Types.ObjectId;
+
+  @Prop({ type: Number, min: 1, max: 10 })
+  effort?: number;
+
+  @Prop({ type: Number, min: 1, max: 10 })
+  feeling?: number;
+
+  @Prop({ type: String, trim: true })
+  completionNote?: string;
+
+  @Prop({ type: [RideFeedback], default: [] })
+  feedbacks!: RideFeedback[];
 }
 
 export const RideSchema = SchemaFactory.createForClass(Ride);

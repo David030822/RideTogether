@@ -6,15 +6,52 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { Bike, BikeDocument } from '../bikes/schemas/bike.schema';
+import { User, UserDocument } from '../auth/schemas/user.schema';
 import { Ride, RideDocument } from './schemas/ride.schema';
 import { CreateRideDto } from './dto/create-ride.dto';
 import { UpdateRideDto } from './dto/update-ride.dto';
 import { CompleteRideDto } from './dto/complete-ride.dto';
 import { NearbyQueryDto } from './dto/nearby-query.dto';
 
+export type RideBuddyBikeResponse = {
+  id: string;
+  name: string;
+  brand: string;
+  model: string;
+  type: string;
+  image: string | null;
+};
+
+export type RideBuddyResponse = {
+  id: string;
+  name: string;
+  username: string | null;
+  age: number | null;
+  ridesTogether: number;
+  kmTogether: number;
+  bike: RideBuddyBikeResponse | null;
+  feedbacks: RideFeedbackResponse[];
+};
+
+export type RideFeedbackResponse = {
+  id: string;
+  fromUserId: string;
+  fromName: string;
+  rideTitle: string;
+  note: string;
+  effort: number | null;
+  feeling: number | null;
+  createdAt: Date;
+};
+
 @Injectable()
 export class RidesService {
-  constructor(@InjectModel(Ride.name) private rideModel: Model<RideDocument>) {}
+  constructor(
+    @InjectModel(Ride.name) private rideModel: Model<RideDocument>,
+    @InjectModel(User.name) private userModel: Model<UserDocument>,
+    @InjectModel(Bike.name) private bikeModel: Model<BikeDocument>,
+  ) {}
 
   async create(creatorId: string, dto: CreateRideDto): Promise<RideDocument> {
     const ride = new this.rideModel({
@@ -85,6 +122,74 @@ export class RidesService {
         .exec(),
     ]);
     return { created, joined };
+  }
+
+  async findRideBuddies(userId: string): Promise<RideBuddyResponse[]> {
+    const stats = await this.getRideBuddyStats(userId);
+    const buddyIds = Array.from(stats.keys());
+    if (buddyIds.length === 0) return [];
+
+    const objectIds = buddyIds.map((id) => new Types.ObjectId(id));
+    const [users, bikes, feedbacks] = await Promise.all([
+      this.userModel
+        .find({ _id: { $in: objectIds } })
+        .select('name username age')
+        .exec(),
+      this.bikeModel
+        .find({ ownerId: { $in: objectIds } })
+        .sort({ createdAt: -1 })
+        .exec(),
+      this.findPublicFeedbacksForHosts(buddyIds),
+    ]);
+
+    const bikeByOwnerId = new Map<string, BikeDocument>();
+    for (const bike of bikes) {
+      const ownerId = bike.ownerId.toString();
+      if (!bikeByOwnerId.has(ownerId)) {
+        bikeByOwnerId.set(ownerId, bike);
+      }
+    }
+
+    return users
+      .map((user) => {
+        const id = user._id.toString();
+        const buddyStats = stats.get(id);
+        if (!buddyStats) return null;
+        const bike = bikeByOwnerId.get(id);
+        return {
+          id,
+          name: user.name,
+          username: user.username,
+          age: user.age,
+          ridesTogether: buddyStats.ridesTogether,
+          kmTogether: Math.round(buddyStats.kmTogether),
+          bike: bike ? toRideBuddyBike(bike) : null,
+          feedbacks: feedbacks.get(id) ?? [],
+        };
+      })
+      .filter((buddy): buddy is RideBuddyResponse => buddy !== null)
+      .sort((a, b) => {
+        if (b.ridesTogether !== a.ridesTogether) return b.ridesTogether - a.ridesTogether;
+        if (b.kmTogether !== a.kmTogether) return b.kmTogether - a.kmTogether;
+        return a.name.localeCompare(b.name);
+      });
+  }
+
+  async findRideBuddy(userId: string, buddyId: string): Promise<RideBuddyResponse> {
+    if (!Types.ObjectId.isValid(buddyId)) {
+      throw new NotFoundException('Ride buddy not found');
+    }
+    const buddies = await this.findRideBuddies(userId);
+    const buddy = buddies.find((item) => item.id === buddyId);
+    if (!buddy) {
+      throw new NotFoundException('Ride buddy not found');
+    }
+    return buddy;
+  }
+
+  async findMyPublicFeedbacks(userId: string): Promise<RideFeedbackResponse[]> {
+    const feedbacks = await this.findPublicFeedbacksForHosts([userId]);
+    return feedbacks.get(userId) ?? [];
   }
 
   async joinRide(rideId: string, userId: string): Promise<RideDocument> {
@@ -164,10 +269,29 @@ export class RidesService {
       missed: false,
       actualDistanceKm: actualDistance,
       actualDurationMin: actualDuration,
+      completedBy: new Types.ObjectId(userId),
     };
     if (avgSpeed !== undefined) set.avgSpeedKph = avgSpeed;
+    if (dto.effort !== undefined) set.effort = dto.effort;
+    if (dto.feeling !== undefined) set.feeling = dto.feeling;
+    const note = dto.notes?.trim();
+    if (note) set.completionNote = note;
 
-    await this.rideModel.updateOne({ _id: rideId }, { $set: set }).exec();
+    const update: Record<string, unknown> = { $set: set };
+    if (note && !isCreator) {
+      update['$push'] = {
+        feedbacks: {
+          fromUserId: new Types.ObjectId(userId),
+          hostId: ride.creatorId,
+          note,
+          effort: dto.effort,
+          feeling: dto.feeling,
+          createdAt: new Date(),
+        },
+      };
+    }
+
+    await this.rideModel.updateOne({ _id: rideId }, update).exec();
     return this.findById(rideId);
   }
 
@@ -199,4 +323,89 @@ export class RidesService {
     }
     await this.rideModel.deleteOne({ _id: rideId }).exec();
   }
+
+  private async getRideBuddyStats(userId: string): Promise<Map<string, { ridesTogether: number; kmTogether: number }>> {
+    const oid = new Types.ObjectId(userId);
+    const rides = await this.rideModel
+      .find({
+        completed: true,
+        $or: [{ creatorId: oid }, { participants: oid }],
+      })
+      .select('creatorId participants distanceKm actualDistanceKm')
+      .exec();
+
+    const stats = new Map<string, { ridesTogether: number; kmTogether: number }>();
+    for (const ride of rides) {
+      const riderIds = new Set<string>([
+        ride.creatorId.toString(),
+        ...ride.participants.map((participant) => participant.toString()),
+      ]);
+      if (!riderIds.has(userId)) continue;
+
+      const kmTogether = ride.actualDistanceKm ?? ride.distanceKm ?? 0;
+      for (const riderId of riderIds) {
+        if (riderId === userId) continue;
+        const current = stats.get(riderId) ?? { ridesTogether: 0, kmTogether: 0 };
+        current.ridesTogether += 1;
+        current.kmTogether += kmTogether;
+        stats.set(riderId, current);
+      }
+    }
+
+    return stats;
+  }
+
+  private async findPublicFeedbacksForHosts(hostIds: string[]): Promise<Map<string, RideFeedbackResponse[]>> {
+    const objectIds = hostIds.map((id) => new Types.ObjectId(id));
+    const rides = await this.rideModel
+      .find({ 'feedbacks.hostId': { $in: objectIds } })
+      .select('title feedbacks')
+      .populate('feedbacks.fromUserId', 'name')
+      .sort({ updatedAt: -1 })
+      .exec();
+
+    const feedbacksByHost = new Map<string, RideFeedbackResponse[]>();
+    for (const ride of rides) {
+      for (const feedback of ride.feedbacks ?? []) {
+        const hostId = feedback.hostId.toString();
+        if (!hostIds.includes(hostId)) continue;
+        const fromUser =
+          typeof feedback.fromUserId === 'object' && 'name' in feedback.fromUserId
+            ? (feedback.fromUserId as unknown as { _id: Types.ObjectId; name: string })
+            : null;
+        const list = feedbacksByHost.get(hostId) ?? [];
+        list.push({
+          id: `${ride._id.toString()}-${feedback.fromUserId.toString()}-${feedback.createdAt.getTime()}`,
+          fromUserId: feedback.fromUserId.toString(),
+          fromName: fromUser?.name ?? 'Ride buddy',
+          rideTitle: ride.title,
+          note: feedback.note,
+          effort: feedback.effort ?? null,
+          feeling: feedback.feeling ?? null,
+          createdAt: feedback.createdAt,
+        });
+        feedbacksByHost.set(hostId, list);
+      }
+    }
+
+    for (const [hostId, list] of feedbacksByHost) {
+      feedbacksByHost.set(
+        hostId,
+        list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+      );
+    }
+
+    return feedbacksByHost;
+  }
+}
+
+function toRideBuddyBike(bike: BikeDocument): RideBuddyBikeResponse {
+  return {
+    id: bike._id.toString(),
+    name: bike.name,
+    brand: bike.brand,
+    model: bike.model,
+    type: bike.type,
+    image: bike.image,
+  };
 }
