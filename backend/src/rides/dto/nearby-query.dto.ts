@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class NearbyQueryDto {
   @Transform(({ value }) => parseFloat(value))
@@ -24,4 +24,9 @@ export class NearbyQueryDto {
   @IsOptional()
   @IsEnum(['ROAD', 'GRAVEL', 'MTB', 'CASUAL'])
   type?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  all?: boolean;
 }

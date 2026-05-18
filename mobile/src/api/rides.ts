@@ -9,11 +9,11 @@ export async function createRide(payload: CreateRidePayload): Promise<Ride> {
 export async function getNearbyRides(
   lat: number,
   lng: number,
-  radiusKm = 50,
-  filters?: { date?: string; type?: string },
+  radiusKm: number | null = 50,
+  filters?: { date?: string; type?: string; all?: boolean },
 ): Promise<Ride[]> {
   const { data } = await apiClient.get<Ride[]>('/rides/nearby', {
-    params: { lat, lng, radiusKm, ...filters },
+    params: { lat, lng, ...(radiusKm == null ? {} : { radiusKm }), ...filters },
   });
   return data;
 }

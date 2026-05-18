@@ -3,7 +3,9 @@
     "allow": [
       "WebSearch",
       "Skill(gsd-execute-phase)",
-      "Skill(gsd-discuss-phase)"
+      "Skill(gsd-discuss-phase)",
+      "Bash(curl -sL \"https://api.anthropic.com/v1/design/h/TvrT-QhBAuwbGlYVnTLqzQ?open_file=RideTogether+Landing+Page.html\" -o /tmp/design.zip)",
+      "Read(//tmp/**)"
     ]
   }
 }

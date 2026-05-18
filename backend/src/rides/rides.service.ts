@@ -72,16 +72,7 @@ export class RidesService {
   }
 
   async findNearby(query: NearbyQueryDto): Promise<RideDocument[]> {
-    const radiusMeters = (query.radiusKm ?? 50) * 1000;
-
-    const filter: Record<string, unknown> = {
-      location: {
-        $near: {
-          $geometry: { type: 'Point', coordinates: [query.lng, query.lat] },
-          $maxDistance: radiusMeters,
-        },
-      },
-    };
+    const filter: Record<string, unknown> = {};
 
     if (query.date) {
       const start = new Date(query.date);
@@ -89,14 +80,35 @@ export class RidesService {
       const end = new Date(query.date);
       end.setHours(23, 59, 59, 999);
       filter['date'] = { $gte: start, $lte: end };
+    } else if (query.all) {
+      filter['date'] = { $gte: new Date() };
     }
 
     if (query.type) {
       filter['type'] = query.type;
     }
 
+    if (query.all) {
+      return this.rideModel
+        .find(filter)
+        .populate('creatorId', 'name email')
+        .sort({ date: 1 })
+        .limit(200)
+        .exec();
+    }
+
+    const radiusMeters = (query.radiusKm ?? 50) * 1000;
+
     return this.rideModel
-      .find(filter)
+      .find({
+        ...filter,
+        location: {
+          $near: {
+            $geometry: { type: 'Point', coordinates: [query.lng, query.lat] },
+            $maxDistance: radiusMeters,
+          },
+        },
+      })
       .populate('creatorId', 'name email')
       .limit(100)
       .exec();
