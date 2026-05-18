@@ -1,17 +1,20 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Chip, Display, Label, PhotoBlock, rt } from '@/components/ridetogether-ui';
 import { getMyRides } from '@/src/api/rides';
 import { useSession } from '@/src/context/AuthContext';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import type { MyRidesResponse, Ride, RideUser } from '@/src/types/ride';
 
 type Tab = 'upcoming' | 'hosting' | 'past';
 
 export default function MyRidesScreen() {
   const { token } = useSession();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const myUserId = token ? parseUserId(token) : null;
   const [data, setData] = useState<MyRidesResponse>({ created: [], joined: [] });
   const [loading, setLoading] = useState(true);
@@ -53,7 +56,7 @@ export default function MyRidesScreen() {
           <Display size="medium">My rides.</Display>
         </View>
         <View style={styles.circleButton}>
-          <MaterialIcons name="notifications-none" size={20} color={rt.color.text} />
+          <MaterialIcons name="notifications-none" size={20} color={colors.text} />
         </View>
       </View>
 
@@ -64,9 +67,9 @@ export default function MyRidesScreen() {
         <View>
           <Label color={rt.color.neon}>{new Date().getFullYear()} season</Label>
           <View style={styles.statsRow}>
-            <SeasonStat value={String(totalRides)} label="RIDES" />
-            <SeasonStat value={String(Math.round(totalKm))} unit="km" label="DISTANCE" />
-            <SeasonStat value={String(buddies)} label="BUDDIES" />
+            <SeasonStat value={String(totalRides)} label="RIDES" styles={styles} />
+            <SeasonStat value={String(Math.round(totalKm))} unit="km" label="DISTANCE" styles={styles} />
+            <SeasonStat value={String(buddies)} label="BUDDIES" styles={styles} />
           </View>
         </View>
         <View style={styles.trophy}>
@@ -96,7 +99,7 @@ export default function MyRidesScreen() {
         <ActivityIndicator color={rt.color.orange} style={{ marginTop: 32 }} />
       ) : tabRides.length === 0 ? (
         <View style={styles.empty}>
-          <MaterialIcons name="directions-bike" size={36} color={rt.color.text3} />
+          <MaterialIcons name="directions-bike" size={36} color={colors.text3} />
           <Text style={styles.emptyText}>
             {tab === 'upcoming' ? 'No upcoming rides.' : tab === 'hosting' ? 'Not hosting any rides.' : 'No past rides.'}
           </Text>
@@ -137,7 +140,7 @@ export default function MyRidesScreen() {
                     <Text style={styles.rideTitle}>{ride.title}</Text>
                     <Text style={styles.rideMeta}>{rideMetaLine(ride, tab)}</Text>
                   </View>
-                  <MaterialIcons name="chevron-right" size={20} color={rt.color.text3} />
+                  <MaterialIcons name="chevron-right" size={20} color={colors.text3} />
                 </Pressable>
               </View>
             );
@@ -148,7 +151,17 @@ export default function MyRidesScreen() {
   );
 }
 
-function SeasonStat({ value, unit, label }: { value: string; unit?: string; label: string }) {
+function SeasonStat({
+  value,
+  unit,
+  label,
+  styles,
+}: {
+  value: string;
+  unit?: string;
+  label: string;
+  styles: ReturnType<typeof makeStyles>;
+}) {
   return (
     <View>
       <Text style={styles.seasonValue}>
@@ -207,57 +220,59 @@ function parseUserId(token: string): string | null {
   }
 }
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: rt.color.bg, flex: 1 },
-  content: { paddingBottom: 28, paddingHorizontal: 18, paddingTop: 56 },
-  header: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
-  circleButton: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    height: 42,
-    justifyContent: 'center',
-    width: 42,
-  },
-  statsCard: {
-    alignItems: 'center',
-    backgroundColor: rt.color.ink,
-    borderRadius: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-    overflow: 'hidden',
-    padding: 16,
-    position: 'relative',
-  },
-  statsStripes: { flexDirection: 'row', gap: 8, height: 140, opacity: 0.08, position: 'absolute', right: -20, top: -20, transform: [{ rotate: '24deg' }], width: 110 },
-  statsStripe: { backgroundColor: rt.color.white, width: 5 },
-  statsRow: { flexDirection: 'row', gap: 22, marginTop: 8 },
-  seasonValue: { color: rt.color.white, fontSize: 24, fontWeight: '900', lineHeight: 27 },
-  seasonUnit: { color: 'rgba(255,255,255,0.62)', fontSize: 12 },
-  seasonLabel: { color: 'rgba(255,255,255,0.6)', fontSize: 10, fontWeight: '800', letterSpacing: 0.8, marginTop: 3 },
-  trophy: { alignItems: 'center', backgroundColor: rt.color.orange, borderRadius: 14, height: 56, justifyContent: 'center', width: 56 },
-  tabs: { borderBottomColor: rt.color.line, borderBottomWidth: 1, flexDirection: 'row', gap: 22, marginBottom: 16 },
-  tab: { color: rt.color.text3, fontSize: 14, fontWeight: '900', paddingBottom: 10 },
-  tabActive: { borderBottomColor: rt.color.orange, borderBottomWidth: 3, color: rt.color.text },
-  tabBadge: { color: rt.color.orange, fontSize: 12 },
-  tabBadgeGray: { color: rt.color.text3, fontSize: 12 },
-  timeline: { gap: 18 },
-  timelineRow: { alignItems: 'stretch', flexDirection: 'row', gap: 14 },
-  dateBox: { alignItems: 'center', backgroundColor: rt.color.surface, borderColor: rt.color.line, borderRadius: 10, borderWidth: 1.5, height: 52, justifyContent: 'center', width: 52 },
-  dateBoxActive: { backgroundColor: rt.color.orange, borderColor: rt.color.orange },
-  dateNum: { color: rt.color.text, fontSize: 18, fontWeight: '900', lineHeight: 20 },
-  dateDay: { color: rt.color.text3, fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
-  dateActiveText: { color: rt.color.white },
-  dateActiveSub: { color: 'rgba(255,255,255,0.76)' },
-  timelineCard: { alignItems: 'center', backgroundColor: rt.color.surface, borderColor: rt.color.line, borderRadius: 14, borderWidth: 1, flex: 1, flexDirection: 'row', gap: 12, padding: 14 },
-  thumb: { borderRadius: 10, height: 48, overflow: 'hidden', width: 48 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 4 },
-  tinyChip: { paddingHorizontal: 6, paddingVertical: 3 },
-  rideTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
-  rideMeta: { color: rt.color.text2, fontSize: 11, marginTop: 2 },
-  empty: { alignItems: 'center', gap: 10, paddingTop: 48 },
-  emptyText: { color: rt.color.text2, fontSize: 15 },
-});
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: { backgroundColor: colors.bg, flex: 1 },
+    content: { paddingBottom: 28, paddingHorizontal: 18, paddingTop: 56 },
+    header: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
+    circleButton: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      height: 42,
+      justifyContent: 'center',
+      width: 42,
+    },
+    statsCard: {
+      alignItems: 'center',
+      backgroundColor: colors.featureBg,
+      borderRadius: 16,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 16,
+      overflow: 'hidden',
+      padding: 16,
+      position: 'relative',
+    },
+    statsStripes: { flexDirection: 'row', gap: 8, height: 140, opacity: 0.08, position: 'absolute', right: -20, top: -20, transform: [{ rotate: '24deg' }], width: 110 },
+    statsStripe: { backgroundColor: rt.color.white, width: 5 },
+    statsRow: { flexDirection: 'row', gap: 22, marginTop: 8 },
+    seasonValue: { color: rt.color.white, fontSize: 24, fontWeight: '900', lineHeight: 27 },
+    seasonUnit: { color: 'rgba(255,255,255,0.62)', fontSize: 12 },
+    seasonLabel: { color: 'rgba(255,255,255,0.6)', fontSize: 10, fontWeight: '800', letterSpacing: 0.8, marginTop: 3 },
+    trophy: { alignItems: 'center', backgroundColor: rt.color.orange, borderRadius: 14, height: 56, justifyContent: 'center', width: 56 },
+    tabs: { borderBottomColor: colors.line, borderBottomWidth: 1, flexDirection: 'row', gap: 22, marginBottom: 16 },
+    tab: { color: colors.text3, fontSize: 14, fontWeight: '900', paddingBottom: 10 },
+    tabActive: { borderBottomColor: rt.color.orange, borderBottomWidth: 3, color: colors.text },
+    tabBadge: { color: rt.color.orange, fontSize: 12 },
+    tabBadgeGray: { color: colors.text3, fontSize: 12 },
+    timeline: { gap: 18 },
+    timelineRow: { alignItems: 'stretch', flexDirection: 'row', gap: 14 },
+    dateBox: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 10, borderWidth: 1.5, height: 52, justifyContent: 'center', width: 52 },
+    dateBoxActive: { backgroundColor: rt.color.orange, borderColor: rt.color.orange },
+    dateNum: { color: colors.text, fontSize: 18, fontWeight: '900', lineHeight: 20 },
+    dateDay: { color: colors.text3, fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
+    dateActiveText: { color: rt.color.white },
+    dateActiveSub: { color: 'rgba(255,255,255,0.76)' },
+    timelineCard: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 14, borderWidth: 1, flex: 1, flexDirection: 'row', gap: 12, padding: 14 },
+    thumb: { borderRadius: 10, height: 48, overflow: 'hidden', width: 48 },
+    badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 4 },
+    tinyChip: { paddingHorizontal: 6, paddingVertical: 3 },
+    rideTitle: { color: colors.text, fontSize: 14, fontWeight: '900' },
+    rideMeta: { color: colors.text2, fontSize: 11, marginTop: 2 },
+    empty: { alignItems: 'center', gap: 10, paddingTop: 48 },
+    emptyText: { color: colors.text2, fontSize: 15 },
+  });
+}

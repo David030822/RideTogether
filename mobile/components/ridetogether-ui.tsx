@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { ComponentProps, ReactNode } from 'react';
+import { ComponentProps, ReactNode, useMemo } from 'react';
 import {
   ActivityIndicator,
   DimensionValue,
@@ -15,6 +15,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { RideTheme } from '@/constants/theme';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 
 type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -105,6 +106,9 @@ export function Screen({
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
   if (scroll) {
     return (
       <ScrollView
@@ -126,10 +130,10 @@ export function Screen({
 export function Logo({ light = false, size = 18 }: { light?: boolean; size?: number }) {
   const color = light ? rt.color.white : rt.color.ink;
   return (
-    <View style={styles.logoRow}>
-      <View style={[styles.logoChevron, { borderColor: color, width: size * 0.9, height: size * 0.9 }]} />
-      <View style={[styles.logoChevron, { borderColor: rt.color.orange, width: size * 0.9, height: size * 0.9 }]} />
-      <Text style={[styles.logoText, { color, fontSize: size }]}>
+    <View style={staticStyles.logoRow}>
+      <View style={[staticStyles.logoChevron, { borderColor: color, width: size * 0.9, height: size * 0.9 }]} />
+      <View style={[staticStyles.logoChevron, { borderColor: rt.color.orange, width: size * 0.9, height: size * 0.9 }]} />
+      <Text style={[staticStyles.logoText, { color, fontSize: size }]}>
         RIDE<Text style={{ color: rt.color.orange }}>/</Text>TOGETHER
       </Text>
     </View>
@@ -138,10 +142,10 @@ export function Logo({ light = false, size = 18 }: { light?: boolean; size?: num
 
 export function LogoMark({ size = 40 }: { size?: number }) {
   return (
-    <View style={[styles.logoMark, { width: size, height: size, borderRadius: size * 0.25 }]}>
-      <View style={[styles.markChevron, { borderColor: rt.color.white }]} />
-      <View style={[styles.markChevron, { borderColor: rt.color.orange }]} />
-      <View style={styles.markDot} />
+    <View style={[staticStyles.logoMark, { width: size, height: size, borderRadius: size * 0.25 }]}>
+      <View style={[staticStyles.markChevron, { borderColor: rt.color.white }]} />
+      <View style={[staticStyles.markChevron, { borderColor: rt.color.orange }]} />
+      <View style={staticStyles.markDot} />
     </View>
   );
 }
@@ -157,6 +161,8 @@ export function IconButton({
   light?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Pressable
       onPress={onPress}
@@ -167,16 +173,21 @@ export function IconButton({
         style,
       ]}
     >
-      <MaterialIcons name={icon} size={20} color={light ? rt.color.white : rt.color.text} />
+      <MaterialIcons name={icon} size={20} color={light ? rt.color.white : colors.text} />
     </Pressable>
   );
 }
 
-export function Label({ children, color = rt.color.text3, style }: { children: ReactNode; color?: string; style?: StyleProp<TextStyle> }) {
-  return <Text style={[styles.label, { color }, style]}>{children}</Text>;
+export function Label({ children, color, style }: { children: ReactNode; color?: string; style?: StyleProp<TextStyle> }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const resolvedColor = color ?? colors.text3;
+  return <Text style={[styles.label, { color: resolvedColor }, style]}>{children}</Text>;
 }
 
 export function Display({ children, size = 'large', light = false, style }: { children: ReactNode; size?: 'medium' | 'large' | 'xl'; light?: boolean; style?: StyleProp<TextStyle> }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Text style={[
       styles.display,
@@ -205,6 +216,8 @@ export function PrimaryButton({
   dark?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Pressable
       disabled={disabled || loading}
@@ -227,6 +240,8 @@ export function PrimaryButton({
 }
 
 export function GhostButton({ children, onPress, style }: { children: ReactNode; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed, style]}>
       <Text style={styles.ghostButtonText}>{children}</Text>
@@ -244,12 +259,14 @@ export function Field({
   error?: string;
   style?: StyleProp<TextStyle>;
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.fieldWrap}>
       <View style={[styles.field, error && styles.fieldError]}>
-        {icon && <MaterialIcons name={icon} size={18} color={rt.color.text3} style={styles.fieldIcon} />}
+        {icon && <MaterialIcons name={icon} size={18} color={colors.text3} style={styles.fieldIcon} />}
         <TextInput
-          placeholderTextColor={rt.color.text3}
+          placeholderTextColor={colors.text3}
           style={[styles.input, icon && { paddingLeft: 44 }, style]}
           {...props}
         />
@@ -268,6 +285,8 @@ export function Chip({
   tone?: 'ink' | 'line' | 'orange' | 'neon';
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View
       style={[
@@ -294,9 +313,9 @@ export function Chip({
 
 export function LiveBadge({ children = 'LIVE' }: { children?: ReactNode }) {
   return (
-    <View style={styles.liveBadge}>
-      <View style={styles.liveDot} />
-      <Text style={styles.liveBadgeText}>{children}</Text>
+    <View style={staticStyles.liveBadge}>
+      <View style={staticStyles.liveDot} />
+      <Text style={staticStyles.liveBadgeText}>{children}</Text>
     </View>
   );
 }
@@ -314,17 +333,17 @@ export function PhotoBlock({
 }) {
   const palette = photoPalettes[seed % photoPalettes.length];
   return (
-    <View style={[styles.photo, height ? { height } : undefined, { backgroundColor: palette[2] }, style]}>
-      <View style={[styles.photoBandTop, { backgroundColor: palette[0] }]} />
-      <View style={[styles.photoBandMid, { backgroundColor: palette[1] }]} />
-      <View style={styles.photoSun} />
-      <View style={styles.photoStripes}>
+    <View style={[staticStyles.photo, height ? { height } : undefined, { backgroundColor: palette[2] }, style]}>
+      <View style={[staticStyles.photoBandTop, { backgroundColor: palette[0] }]} />
+      <View style={[staticStyles.photoBandMid, { backgroundColor: palette[1] }]} />
+      <View style={staticStyles.photoSun} />
+      <View style={staticStyles.photoStripes}>
         {Array.from({ length: 8 }).map((_, index) => (
-          <View key={index} style={styles.photoStripe} />
+          <View key={index} style={staticStyles.photoStripe} />
         ))}
       </View>
-      <MaterialIcons name="directions-bike" size={86} color="rgba(0,0,0,0.45)" style={styles.photoBike} />
-      {label ? <Text style={styles.photoLabel}>{label}</Text> : null}
+      <MaterialIcons name="directions-bike" size={86} color="rgba(0,0,0,0.45)" style={staticStyles.photoBike} />
+      {label ? <Text style={staticStyles.photoLabel}>{label}</Text> : null}
     </View>
   );
 }
@@ -340,6 +359,8 @@ export function Avatar({
   seed?: number;
   online?: boolean;
 }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const palette = photoPalettes[seed % photoPalettes.length];
   return (
     <View style={{ width: size, height: size }}>
@@ -353,7 +374,7 @@ export function Avatar({
 
 export function AvatarStack({ count = 3, size = 24 }: { count?: number; size?: number }) {
   return (
-    <View style={styles.avatarStack}>
+    <View style={staticStyles.avatarStack}>
       {Array.from({ length: count }).map((_, index) => (
         <View key={index} style={{ marginLeft: index === 0 ? 0 : -size * 0.35 }}>
           <Avatar size={size} seed={index + 1} initials={['MK', 'JL', 'TR'][index] ?? 'RT'} />
@@ -364,6 +385,8 @@ export function AvatarStack({ count = 3, size = 24 }: { count?: number; size?: n
 }
 
 export function RideCard({ ride, large = false, isJoined = false, onPress }: { ride: (typeof rides)[number]; large?: boolean; isJoined?: boolean; onPress?: () => void }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.rideCard, pressed && styles.pressed]}>
       <View style={{ height: large ? 160 : 120 }}>
@@ -392,7 +415,7 @@ export function RideCard({ ride, large = false, isJoined = false, onPress }: { r
           <View style={{ flex: 1 }}>
             <Text style={styles.rideTitle}>{ride.title}</Text>
             <View style={styles.inlineMeta}>
-              <MaterialIcons name="place" size={14} color={rt.color.text2} />
+              <MaterialIcons name="place" size={14} color={colors.text2} />
               <Text style={styles.metaText}>{ride.location}</Text>
             </View>
           </View>
@@ -410,7 +433,7 @@ export function RideCard({ ride, large = false, isJoined = false, onPress }: { r
           </View>
           <View style={[styles.joinPill, isJoined && styles.joinPillDetails]}>
             <Text style={[styles.joinPillText, isJoined && styles.joinPillDetailsText]}>{isJoined ? 'DETAILS' : 'JOIN'}</Text>
-            <MaterialIcons name={isJoined ? 'chevron-right' : 'arrow-forward'} size={13} color={isJoined ? rt.color.text2 : rt.color.neon} />
+            <MaterialIcons name={isJoined ? 'chevron-right' : 'arrow-forward'} size={13} color={isJoined ? colors.text2 : rt.color.neon} />
           </View>
         </View>
       </View>
@@ -428,22 +451,22 @@ export function MapPreview({ compact = false }: { compact?: boolean }) {
   ];
 
   return (
-    <View style={[styles.map, compact && { height: 110 }]}>
-      <View style={styles.mapGrid}>
+    <View style={[staticStyles.map, compact && { height: 110 }]}>
+      <View style={staticStyles.mapGrid}>
         {Array.from({ length: 8 }).map((_, index) => (
-          <View key={`h-${index}`} style={[styles.mapLineH, { top: `${index * 14}%` as DimensionValue }]} />
+          <View key={`h-${index}`} style={[staticStyles.mapLineH, { top: `${index * 14}%` as DimensionValue }]} />
         ))}
         {Array.from({ length: 7 }).map((_, index) => (
-          <View key={`v-${index}`} style={[styles.mapLineV, { left: `${index * 17}%` as DimensionValue }]} />
+          <View key={`v-${index}`} style={[staticStyles.mapLineV, { left: `${index * 17}%` as DimensionValue }]} />
         ))}
       </View>
-      <View style={styles.radiusRing} />
-      <View style={styles.userPin} />
+      <View style={staticStyles.radiusRing} />
+      <View style={staticStyles.userPin} />
       {pins.map((pin, index) => (
-        <View key={index} style={[styles.mapPinWrap, { left: pin.left, top: pin.top }]}>
-          {pin.hot ? <View style={styles.mapPulse} /> : null}
-          <View style={[styles.mapPin, pin.hot && { backgroundColor: rt.color.orange }]}>
-            <Text style={styles.mapPinText}>{pin.riders}</Text>
+        <View key={index} style={[staticStyles.mapPinWrap, { left: pin.left, top: pin.top }]}>
+          {pin.hot ? <View style={staticStyles.mapPulse} /> : null}
+          <View style={[staticStyles.mapPin, pin.hot && { backgroundColor: rt.color.orange }]}>
+            <Text style={staticStyles.mapPinText}>{pin.riders}</Text>
           </View>
         </View>
       ))}
@@ -452,6 +475,8 @@ export function MapPreview({ compact = false }: { compact?: boolean }) {
 }
 
 export function StatTile({ value, unit, label, dark = false }: { value: string; unit?: string; label: string; dark?: boolean }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={[styles.statTile, dark && { borderColor: 'rgba(255,255,255,0.14)' }]}>
       <Text style={[styles.statValue, dark && { color: rt.color.white }]}>
@@ -463,16 +488,8 @@ export function StatTile({ value, unit, label, dark = false }: { value: string; 
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: rt.color.bg,
-  },
-  screenPadding: {
-    paddingHorizontal: rt.spacing.screen,
-    paddingTop: 60,
-    paddingBottom: 28,
-  },
+// Static (non-themable) styles — brand colors, photo artwork, map artwork, logo.
+const staticStyles = StyleSheet.create({
   logoRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -506,130 +523,6 @@ const styles = StyleSheet.create({
     height: 5,
     marginLeft: 2,
     width: 5,
-  },
-  iconButton: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: rt.radius.pill,
-    borderWidth: 1.5,
-    height: 42,
-    justifyContent: 'center',
-    width: 42,
-  },
-  iconButtonLight: {
-    backgroundColor: 'rgba(11,11,12,0.48)',
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  display: {
-    color: rt.color.text,
-    fontSize: 40,
-    fontWeight: '900',
-    letterSpacing: 0,
-    lineHeight: 42,
-  },
-  displayMedium: {
-    fontSize: 30,
-    lineHeight: 33,
-  },
-  displayXl: {
-    fontSize: 54,
-    lineHeight: 54,
-  },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: rt.color.orange,
-    borderRadius: rt.radius.pill,
-    height: 52,
-    justifyContent: 'center',
-    shadowColor: rt.color.orange,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.24,
-    shadowRadius: 18,
-  },
-  primaryButtonText: {
-    color: rt.color.white,
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  ghostButton: {
-    alignItems: 'center',
-    borderColor: rt.color.lineStrong,
-    borderRadius: rt.radius.pill,
-    borderWidth: 1.5,
-    height: 48,
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  ghostButtonText: {
-    color: rt.color.text,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  fieldWrap: {
-    gap: 5,
-  },
-  field: {
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: rt.radius.input,
-    borderWidth: 1.5,
-    height: 52,
-    justifyContent: 'center',
-  },
-  fieldError: {
-    borderColor: rt.color.danger,
-  },
-  fieldIcon: {
-    left: 16,
-    position: 'absolute',
-    top: 16,
-    zIndex: 1,
-  },
-  input: {
-    color: rt.color.text,
-    fontSize: 15,
-    height: '100%',
-    paddingHorizontal: 16,
-  },
-  errorText: {
-    color: rt.color.danger,
-    fontSize: 12,
-  },
-  chip: {
-    alignItems: 'center',
-    borderColor: rt.color.lineStrong,
-    borderRadius: rt.radius.chip,
-    borderWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  chipInk: {
-    backgroundColor: rt.color.ink,
-    borderColor: rt.color.ink,
-  },
-  chipOrange: {
-    backgroundColor: rt.color.orangeSoft,
-    borderColor: rt.color.orangeSoft,
-  },
-  chipNeon: {
-    backgroundColor: rt.color.neon,
-    borderColor: rt.color.neon,
-  },
-  chipText: {
-    color: rt.color.text,
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
   },
   liveBadge: {
     alignItems: 'center',
@@ -703,155 +596,9 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     position: 'absolute',
   },
-  avatar: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    color: rt.color.white,
-    fontWeight: '900',
-  },
-  onlineDot: {
-    backgroundColor: rt.color.neonDeep,
-    borderColor: rt.color.surface,
-    borderWidth: 2,
-    bottom: 0,
-    position: 'absolute',
-    right: 0,
-  },
   avatarStack: {
     alignItems: 'center',
     flexDirection: 'row',
-  },
-  rideCard: {
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: rt.radius.card,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  cardBadgeRow: {
-    flexDirection: 'row',
-    gap: 6,
-    left: 12,
-    position: 'absolute',
-    top: 12,
-  },
-  distancePill: {
-    backgroundColor: 'rgba(11,11,12,0.7)',
-    borderRadius: rt.radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    position: 'absolute',
-    right: 12,
-    top: 12,
-  },
-  distanceText: {
-    color: rt.color.white,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  photoFooter: {
-    alignItems: 'flex-end',
-    bottom: 0,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    left: 0,
-    padding: 12,
-    position: 'absolute',
-    right: 0,
-  },
-  photoFooterText: {
-    color: 'rgba(255,255,255,0.72)',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
-  photoPace: {
-    color: rt.color.neon,
-    fontSize: 12,
-    fontWeight: '900',
-    textTransform: 'uppercase',
-  },
-  rideCardBody: {
-    padding: 14,
-  },
-  rideHeader: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    gap: 10,
-    justifyContent: 'space-between',
-  },
-  rideTitle: {
-    color: rt.color.text,
-    fontSize: 18,
-    fontWeight: '900',
-    marginBottom: 4,
-  },
-  inlineMeta: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 6,
-  },
-  metaText: {
-    color: rt.color.text2,
-    fontSize: 12,
-  },
-  metaStrong: {
-    color: rt.color.text,
-    fontWeight: '800',
-  },
-  timeBlock: {
-    alignItems: 'flex-end',
-  },
-  timeNum: {
-    color: rt.color.orange,
-    fontSize: 22,
-    fontWeight: '900',
-    lineHeight: 24,
-  },
-  timeLabel: {
-    color: rt.color.text3,
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  rideFooter: {
-    alignItems: 'center',
-    borderTopColor: rt.color.line,
-    borderTopWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 12,
-    paddingTop: 12,
-  },
-  joinPill: {
-    alignItems: 'center',
-    backgroundColor: rt.color.ink,
-    borderRadius: rt.radius.pill,
-    flexDirection: 'row',
-    gap: 4,
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-  },
-  joinPillText: {
-    color: rt.color.white,
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  joinPillDetails: {
-    backgroundColor: rt.color.surface2,
-    borderColor: rt.color.line,
-    borderWidth: 1,
-  },
-  joinPillDetailsText: {
-    color: rt.color.text2,
-  },
-  joinArrow: {
-    color: rt.color.neon,
-    fontSize: 12,
-    fontWeight: '900',
   },
   map: {
     backgroundColor: '#DDDBD3',
@@ -931,36 +678,320 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '900',
   },
-  statTile: {
-    alignItems: 'center',
-    borderColor: rt.color.line,
-    borderRightWidth: 1,
-    flex: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 14,
-  },
-  statValue: {
-    color: rt.color.text,
-    fontSize: 21,
-    fontWeight: '900',
-    lineHeight: 24,
-  },
-  statUnit: {
-    color: rt.color.text3,
-    fontSize: 10,
-    fontWeight: '800',
-    marginLeft: 2,
-  },
-  statLabel: {
-    color: rt.color.text3,
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.7,
-    marginTop: 5,
-    textTransform: 'uppercase',
-  },
-  pressed: {
-    opacity: 0.78,
-    transform: [{ scale: 0.99 }],
-  },
 });
+
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    screenPadding: {
+      paddingHorizontal: rt.spacing.screen,
+      paddingTop: 60,
+      paddingBottom: 28,
+    },
+    iconButton: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: rt.radius.pill,
+      borderWidth: 1.5,
+      height: 42,
+      justifyContent: 'center',
+      width: 42,
+    },
+    iconButtonLight: {
+      backgroundColor: 'rgba(11,11,12,0.48)',
+      borderColor: 'rgba(255,255,255,0.1)',
+    },
+    label: {
+      fontSize: 11,
+      fontWeight: '800',
+      letterSpacing: 0.8,
+      textTransform: 'uppercase',
+    },
+    display: {
+      color: colors.text,
+      fontSize: 40,
+      fontWeight: '900',
+      letterSpacing: 0,
+      lineHeight: 42,
+    },
+    displayMedium: {
+      fontSize: 30,
+      lineHeight: 33,
+    },
+    displayXl: {
+      fontSize: 54,
+      lineHeight: 54,
+    },
+    primaryButton: {
+      alignItems: 'center',
+      backgroundColor: rt.color.orange,
+      borderRadius: rt.radius.pill,
+      height: 52,
+      justifyContent: 'center',
+      shadowColor: rt.color.orange,
+      shadowOffset: { width: 0, height: 8 },
+      shadowOpacity: 0.24,
+      shadowRadius: 18,
+    },
+    primaryButtonText: {
+      color: rt.color.white,
+      fontSize: 16,
+      fontWeight: '800',
+    },
+    ghostButton: {
+      alignItems: 'center',
+      borderColor: colors.lineStrong,
+      borderRadius: rt.radius.pill,
+      borderWidth: 1.5,
+      height: 48,
+      justifyContent: 'center',
+      paddingHorizontal: 16,
+    },
+    ghostButtonText: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '800',
+    },
+    fieldWrap: {
+      gap: 5,
+    },
+    field: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: rt.radius.input,
+      borderWidth: 1.5,
+      height: 52,
+      justifyContent: 'center',
+    },
+    fieldError: {
+      borderColor: rt.color.danger,
+    },
+    fieldIcon: {
+      left: 16,
+      position: 'absolute',
+      top: 16,
+      zIndex: 1,
+    },
+    input: {
+      color: colors.text,
+      fontSize: 15,
+      height: '100%',
+      paddingHorizontal: 16,
+    },
+    errorText: {
+      color: rt.color.danger,
+      fontSize: 12,
+    },
+    chip: {
+      alignItems: 'center',
+      borderColor: colors.lineStrong,
+      borderRadius: rt.radius.chip,
+      borderWidth: 1,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+    },
+    chipInk: {
+      backgroundColor: rt.color.ink,
+      borderColor: rt.color.ink,
+    },
+    chipOrange: {
+      backgroundColor: rt.color.orangeSoft,
+      borderColor: rt.color.orangeSoft,
+    },
+    chipNeon: {
+      backgroundColor: rt.color.neon,
+      borderColor: rt.color.neon,
+    },
+    chipText: {
+      color: colors.text,
+      fontSize: 10,
+      fontWeight: '900',
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+    },
+    avatar: {
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarText: {
+      color: rt.color.white,
+      fontWeight: '900',
+    },
+    onlineDot: {
+      backgroundColor: rt.color.neonDeep,
+      borderColor: colors.surface,
+      borderWidth: 2,
+      bottom: 0,
+      position: 'absolute',
+      right: 0,
+    },
+    rideCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: rt.radius.card,
+      borderWidth: 1,
+      overflow: 'hidden',
+    },
+    cardBadgeRow: {
+      flexDirection: 'row',
+      gap: 6,
+      left: 12,
+      position: 'absolute',
+      top: 12,
+    },
+    distancePill: {
+      backgroundColor: 'rgba(11,11,12,0.7)',
+      borderRadius: rt.radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      position: 'absolute',
+      right: 12,
+      top: 12,
+    },
+    distanceText: {
+      color: rt.color.white,
+      fontSize: 11,
+      fontWeight: '700',
+    },
+    photoFooter: {
+      alignItems: 'flex-end',
+      bottom: 0,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      left: 0,
+      padding: 12,
+      position: 'absolute',
+      right: 0,
+    },
+    photoFooterText: {
+      color: 'rgba(255,255,255,0.72)',
+      fontSize: 10,
+      fontWeight: '800',
+      letterSpacing: 0.8,
+    },
+    photoPace: {
+      color: rt.color.neon,
+      fontSize: 12,
+      fontWeight: '900',
+      textTransform: 'uppercase',
+    },
+    rideCardBody: {
+      padding: 14,
+    },
+    rideHeader: {
+      alignItems: 'flex-start',
+      flexDirection: 'row',
+      gap: 10,
+      justifyContent: 'space-between',
+    },
+    rideTitle: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: '900',
+      marginBottom: 4,
+    },
+    inlineMeta: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: 6,
+    },
+    metaText: {
+      color: colors.text2,
+      fontSize: 12,
+    },
+    metaStrong: {
+      color: colors.text,
+      fontWeight: '800',
+    },
+    timeBlock: {
+      alignItems: 'flex-end',
+    },
+    timeNum: {
+      color: rt.color.orange,
+      fontSize: 22,
+      fontWeight: '900',
+      lineHeight: 24,
+    },
+    timeLabel: {
+      color: colors.text3,
+      fontSize: 9,
+      fontWeight: '900',
+      letterSpacing: 0.8,
+      textTransform: 'uppercase',
+    },
+    rideFooter: {
+      alignItems: 'center',
+      borderTopColor: colors.line,
+      borderTopWidth: 1,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginTop: 12,
+      paddingTop: 12,
+    },
+    joinPill: {
+      alignItems: 'center',
+      backgroundColor: rt.color.ink,
+      borderRadius: rt.radius.pill,
+      flexDirection: 'row',
+      gap: 4,
+      paddingHorizontal: 15,
+      paddingVertical: 8,
+    },
+    joinPillText: {
+      color: rt.color.white,
+      fontSize: 12,
+      fontWeight: '900',
+    },
+    joinPillDetails: {
+      backgroundColor: colors.surface2,
+      borderColor: colors.line,
+      borderWidth: 1,
+    },
+    joinPillDetailsText: {
+      color: colors.text2,
+    },
+    joinArrow: {
+      color: rt.color.neon,
+      fontSize: 12,
+      fontWeight: '900',
+    },
+    statTile: {
+      alignItems: 'center',
+      borderColor: colors.line,
+      borderRightWidth: 1,
+      flex: 1,
+      paddingHorizontal: 6,
+      paddingVertical: 14,
+    },
+    statValue: {
+      color: colors.text,
+      fontSize: 21,
+      fontWeight: '900',
+      lineHeight: 24,
+    },
+    statUnit: {
+      color: colors.text3,
+      fontSize: 10,
+      fontWeight: '800',
+      marginLeft: 2,
+    },
+    statLabel: {
+      color: colors.text3,
+      fontSize: 9,
+      fontWeight: '900',
+      letterSpacing: 0.7,
+      marginTop: 5,
+      textTransform: 'uppercase',
+    },
+    pressed: {
+      opacity: 0.78,
+      transform: [{ scale: 0.99 }],
+    },
+  });
+}

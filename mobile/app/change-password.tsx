@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -12,10 +12,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Label, PrimaryButton, rt } from '@/components/ridetogether-ui';
+import { Label, PrimaryButton } from '@/components/ridetogether-ui';
 import { changePassword } from '@/src/api/users';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 
 export default function ChangePasswordScreen() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -45,7 +48,7 @@ export default function ChangePasswordScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.topRow}>
           <Pressable onPress={() => router.back()} style={styles.circleButton}>
-            <MaterialIcons name="chevron-left" size={22} color={rt.color.text} />
+            <MaterialIcons name="chevron-left" size={22} color={colors.text} />
           </Pressable>
           <Text style={styles.topTitle}>Change password</Text>
           <View style={styles.circleButton} />
@@ -59,7 +62,7 @@ export default function ChangePasswordScreen() {
           value={current}
           onChangeText={setCurrent}
           placeholder="Current password"
-          placeholderTextColor={rt.color.text3}
+          placeholderTextColor={colors.text3}
           secureTextEntry
           autoCapitalize="none"
         />
@@ -70,7 +73,7 @@ export default function ChangePasswordScreen() {
           value={next}
           onChangeText={setNext}
           placeholder="At least 8 characters"
-          placeholderTextColor={rt.color.text3}
+          placeholderTextColor={colors.text3}
           secureTextEntry
           autoCapitalize="none"
         />
@@ -81,7 +84,7 @@ export default function ChangePasswordScreen() {
           value={confirm}
           onChangeText={setConfirm}
           placeholder="Re-enter new password"
-          placeholderTextColor={rt.color.text3}
+          placeholderTextColor={colors.text3}
           secureTextEntry
           autoCapitalize="none"
         />
@@ -94,23 +97,25 @@ export default function ChangePasswordScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: rt.color.bg, flex: 1 },
-  content: { paddingBottom: 40, paddingHorizontal: 18, paddingTop: 56 },
-  topRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
-  topTitle: { color: rt.color.text, fontSize: 16, fontWeight: '900', letterSpacing: 0.3 },
-  circleButton: { alignItems: 'center', backgroundColor: rt.color.surface, borderRadius: 999, height: 40, justifyContent: 'center', width: 40 },
-  hint: { color: rt.color.text2, fontSize: 13, lineHeight: 18, marginBottom: 4 },
-  fieldLabel: { marginBottom: 6, marginTop: 14 },
-  input: {
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    color: rt.color.text,
-    fontSize: 15,
-    fontWeight: '700',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-});
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: { backgroundColor: colors.bg, flex: 1 },
+    content: { paddingBottom: 40, paddingHorizontal: 18, paddingTop: 56 },
+    topRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
+    topTitle: { color: colors.text, fontSize: 16, fontWeight: '900', letterSpacing: 0.3 },
+    circleButton: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 999, height: 40, justifyContent: 'center', width: 40 },
+    hint: { color: colors.text2, fontSize: 13, lineHeight: 18, marginBottom: 4 },
+    fieldLabel: { marginBottom: 6, marginTop: 14 },
+    input: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '700',
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+  });
+}

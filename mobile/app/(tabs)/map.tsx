@@ -3,7 +3,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Dimensions, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Dimensions, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import MapView, { Circle, Marker, PROVIDER_DEFAULT, Region } from 'react-native-maps';
@@ -11,6 +11,7 @@ import { Chip, PhotoBlock, rt } from '@/components/ridetogether-ui';
 import { autocompletePlaces, getPlaceLocation, PlaceSuggestion } from '@/src/api/places';
 import { getNearbyRides } from '@/src/api/rides';
 import { useSession } from '@/src/context/AuthContext';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import type { Ride, RideUser } from '@/src/types/ride';
 import { isRideFinished } from '@/src/utils/ride';
 
@@ -30,21 +31,23 @@ const DEFAULT_REGION: Region = {
   longitudeDelta: 0.5,
 };
 
-const RADIUS_OPTIONS = [10, 25, 50, 100] as const;
+const RADIUS_OPTIONS = [10, 25, 50, 100, 'off'] as const;
 
-const TYPE_FILTER_RADIUS_KM = 500;
+type RadiusValue = number | 'off';
 
 export default function MapScreen() {
   const params = useLocalSearchParams<{ radiusKm?: string }>();
-  const initialRadius = clampRadius(parseInt(params.radiusKm ?? '50', 10));
+  const initialRadius = parseRadius(params.radiusKm);
   const { token } = useSession();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const myUserId = token ? parseUserId(token) : null;
   const [rides, setRides] = useState<Ride[]>([]);
   const [loading, setLoading] = useState(true);
   const [region, setRegion] = useState<Region>(DEFAULT_REGION);
   const [activeType, setActiveType] = useState<string | null>(null);
   const [selectedRide, setSelectedRide] = useState<Ride | null>(null);
-  const [radiusKm, setRadiusKm] = useState<number>(initialRadius);
+  const [radiusKm, setRadiusKm] = useState<RadiusValue>(initialRadius);
   const [userLoc, setUserLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [searchedPlace, setSearchedPlace] = useState<{ lat: number; lng: number; label: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -53,17 +56,17 @@ export default function MapScreen() {
   const [snap, setSnap] = useState<SnapState>('default');
   const [page, setPage] = useState(0);
   const mapRef = useRef<MapView>(null);
+  const searchInputRef = useRef<TextInput>(null);
   const sheetHeight = useSharedValue(SNAP_DEFAULT);
   const startHeight = useSharedValue(SNAP_DEFAULT);
 
   useFocusEffect(
     useCallback(() => {
-      const fetchRadius = activeType ? TYPE_FILTER_RADIUS_KM : radiusKm;
-      loadRides(fetchRadius);
+      loadRides(radiusKm);
     }, [radiusKm, activeType, searchedPlace?.lat, searchedPlace?.lng]),
   );
 
-  async function loadRides(radius: number) {
+  async function loadRides(radius: RadiusValue) {
     setLoading(true);
     try {
       let lat: number;
@@ -88,13 +91,18 @@ export default function MapScreen() {
       }
 
       if (animateMap) {
-        const delta = Math.max(0.2, (radiusKm / 50) * 0.5);
+        const delta = radius === 'off' ? 5 : Math.max(0.2, (radius / 50) * 0.5);
         const newRegion = { latitude: lat, longitude: lng, latitudeDelta: delta, longitudeDelta: delta };
         setRegion(newRegion);
         mapRef.current?.animateToRegion(newRegion, 800);
       }
 
-      const data = await getNearbyRides(lat, lng, radius);
+      const data = await getNearbyRides(
+        lat,
+        lng,
+        radius === 'off' ? null : radius,
+        { ...(activeType ? { type: activeType } : {}), ...(radius === 'off' ? { all: true } : {}) },
+      );
       setRides(data);
     } catch {
       // silently show empty state
@@ -109,10 +117,8 @@ export default function MapScreen() {
 
   const filtered = rides.filter((r) => {
     if (isRideFinished(r)) return false;
-    if (activeType) {
-      return r.type === activeType;
-    }
-    if (mapCenter) {
+    if (activeType && r.type !== activeType) return false;
+    if (mapCenter && radiusKm !== 'off') {
       const [lng, lat] = r.location.coordinates;
       if (haversineKm(mapCenter.lat, mapCenter.lng, lat, lng) > radiusKm) return false;
     }
@@ -205,6 +211,8 @@ export default function MapScreen() {
     setSearchFocused(false);
     setSuggestions([]);
     setSearchQuery(s.mainText);
+    searchInputRef.current?.blur();
+    Keyboard.dismiss();
     const loc = await getPlaceLocation(s.placeId);
     if (!loc) return;
     setSearchedPlace({ lat: loc.lat, lng: loc.lng, label: s.mainText });
@@ -215,6 +223,8 @@ export default function MapScreen() {
     setSearchQuery('');
     setSuggestions([]);
     setSearchFocused(false);
+    searchInputRef.current?.blur();
+    Keyboard.dismiss();
   }
 
   const lastFocusedType = useRef<string | null>(null);
@@ -248,7 +258,7 @@ export default function MapScreen() {
         showsUserLocation
         showsMyLocationButton={false}
       >
-        {mapCenter && (
+        {mapCenter && radiusKm !== 'off' && (
           <Circle
             center={{ latitude: mapCenter.lat, longitude: mapCenter.lng }}
             radius={radiusKm * 1000}
@@ -283,22 +293,23 @@ export default function MapScreen() {
           onPress={() => (searchedPlace ? clearSearch() : router.back())}
           style={styles.circleButton}
         >
-          <MaterialIcons name="chevron-left" size={22} color={rt.color.text} />
+          <MaterialIcons name="chevron-left" size={22} color={colors.text} />
         </Pressable>
         <View style={styles.searchPill}>
-          <MaterialIcons name="search" size={17} color={rt.color.text3} />
+          <MaterialIcons name="search" size={17} color={colors.text3} />
           <TextInput
+            ref={searchInputRef}
             value={searchQuery}
             onChangeText={setSearchQuery}
             onFocus={() => setSearchFocused(true)}
-            placeholder={searchedPlace ? searchedPlace.label : `Search city · ${radiusKm} km`}
-            placeholderTextColor={rt.color.text3}
+            placeholder={searchedPlace ? searchedPlace.label : `Search city · ${radiusKm === 'off' ? 'worldwide' : `${radiusKm} km`}`}
+            placeholderTextColor={colors.text3}
             style={styles.searchInput}
             returnKeyType="search"
           />
           {searchQuery.length > 0 && (
             <Pressable onPress={clearSearch} hitSlop={8}>
-              <MaterialIcons name="close" size={18} color={rt.color.text3} />
+              <MaterialIcons name="close" size={18} color={colors.text3} />
             </Pressable>
           )}
           {loading && <ActivityIndicator size="small" color={rt.color.orange} />}
@@ -326,7 +337,7 @@ export default function MapScreen() {
           <View style={styles.radiusPicker}>
             {RADIUS_OPTIONS.map((r) => (
               <Pressable key={r} onPress={() => setRadiusKm(r)} style={[styles.radiusChip, radiusKm === r && styles.radiusChipActive]}>
-                <Text style={[styles.radiusChipText, radiusKm === r && styles.radiusChipTextActive]}>{r}</Text>
+                <Text style={[styles.radiusChipText, radiusKm === r && styles.radiusChipTextActive]}>{r === 'off' ? 'Off' : r}</Text>
               </Pressable>
             ))}
           </View>
@@ -358,7 +369,7 @@ export default function MapScreen() {
         <View style={styles.sheetHeader}>
           <View>
             <Text style={styles.sheetTitle}>{filtered.length} rides</Text>
-            <Text style={styles.sheetSub}>in this area</Text>
+            <Text style={styles.sheetSub}>{radiusKm === 'off' ? 'worldwide' : 'in this area'}</Text>
           </View>
           <Pressable onPress={() => snapTo(snap === 'expanded' ? 'default' : 'expanded')}>
             <Text style={styles.sheetLink}>{snap === 'expanded' ? 'COLLAPSE' : 'EXPAND'}</Text>
@@ -419,7 +430,7 @@ export default function MapScreen() {
               disabled={currentPage === 0}
               style={[styles.pagerBtn, currentPage === 0 && styles.pagerBtnDisabled]}
             >
-              <MaterialIcons name="chevron-left" size={20} color={currentPage === 0 ? rt.color.text3 : rt.color.text} />
+              <MaterialIcons name="chevron-left" size={20} color={currentPage === 0 ? colors.text3 : colors.text} />
             </Pressable>
             <Text style={styles.pagerLabel}>{currentPage + 1} / {totalPages}</Text>
             <Pressable
@@ -427,7 +438,7 @@ export default function MapScreen() {
               disabled={currentPage >= totalPages - 1}
               style={[styles.pagerBtn, currentPage >= totalPages - 1 && styles.pagerBtnDisabled]}
             >
-              <MaterialIcons name="chevron-right" size={20} color={currentPage >= totalPages - 1 ? rt.color.text3 : rt.color.text} />
+              <MaterialIcons name="chevron-right" size={20} color={currentPage >= totalPages - 1 ? colors.text3 : colors.text} />
             </Pressable>
           </View>
         )}
@@ -436,10 +447,12 @@ export default function MapScreen() {
       {searchedPlace && !loading && filtered.length === 0 && (
         <View style={styles.noResults}>
           <View style={styles.noResultsCard}>
-            <MaterialIcons name="search-off" size={48} color={rt.color.text3} />
+            <MaterialIcons name="search-off" size={48} color={colors.text3} />
             <Text style={styles.noResultsTitle}>No rides nearby</Text>
             <Text style={styles.noResultsBody}>
-              No rides within {radiusKm} km of {searchedPlace.label}. Try a larger radius or another city.
+              {radiusKm === 'off'
+                ? `No upcoming rides found for ${searchedPlace.label}. Try another city or ride type.`
+                : `No rides within ${radiusKm} km of ${searchedPlace.label}. Try a larger radius or another city.`}
             </Text>
             <Pressable onPress={clearSearch} style={styles.noResultsButton}>
               <Text style={styles.noResultsButtonText}>BACK TO MAP</Text>
@@ -464,7 +477,9 @@ function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-function clampRadius(r: number): number {
+function parseRadius(value?: string): RadiusValue {
+  if (value === 'off') return 'off';
+  const r = parseInt(value ?? '50', 10);
   if (!Number.isFinite(r)) return 50;
   if (r <= 10) return 10;
   if (r <= 25) return 25;
@@ -490,75 +505,85 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: rt.color.bg, flex: 1 },
-  map: { flex: 1 },
-  pin: {
-    alignItems: 'center',
-    backgroundColor: rt.color.orange,
-    borderColor: rt.color.white,
-    borderRadius: 999,
-    borderWidth: 2,
-    height: 30,
-    justifyContent: 'center',
-    width: 30,
-  },
-  pinOwn: { backgroundColor: rt.color.neonDeep, borderColor: rt.color.ink },
-  pinSelected: { borderColor: rt.color.ink, transform: [{ scale: 1.3 }] },
-  searchBar: { flexDirection: 'row', gap: 8, left: 16, position: 'absolute', right: 16, top: 56 },
-  circleButton: { alignItems: 'center', backgroundColor: rt.color.surface, borderRadius: 999, height: 44, justifyContent: 'center', width: 44 },
-  searchPill: { alignItems: 'center', backgroundColor: rt.color.surface, borderRadius: 999, flex: 1, flexDirection: 'row', gap: 10, height: 44, paddingHorizontal: 16 },
-  searchInput: { color: rt.color.text, flex: 1, fontSize: 14, padding: 0 },
-  suggestions: { backgroundColor: rt.color.surface, borderRadius: 16, elevation: 4, left: 16 + 44 + 8, position: 'absolute', right: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 10, top: 56 + 50 },
-  suggestionRow: { alignItems: 'center', borderBottomColor: rt.color.line, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
-  suggestionMain: { color: rt.color.text, fontSize: 13, fontWeight: '700' },
-  suggestionSub: { color: rt.color.text2, fontSize: 11, marginTop: 1 },
-  floatChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, left: 16, position: 'absolute', right: 16, top: 160 },
-  radiusPicker: {
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    flexDirection: 'row',
-    gap: 4,
-    left: 16,
-    padding: 4,
-    position: 'absolute',
-    top: 112,
-  },
-  radiusChip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-  radiusChipActive: { backgroundColor: rt.color.ink },
-  radiusChipText: { color: rt.color.text2, fontSize: 11, fontWeight: '900' },
-  radiusChipTextActive: { color: rt.color.white },
-  recenter: { alignItems: 'center', backgroundColor: rt.color.surface, borderRadius: 999, bottom: 240, height: 44, justifyContent: 'center', position: 'absolute', right: 16, width: 44 },
-  sheet: { backgroundColor: rt.color.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, bottom: 0, left: 0, overflow: 'hidden', paddingHorizontal: 18, paddingTop: 0, position: 'absolute', right: 0 },
-  handleArea: { alignItems: 'center', paddingBottom: 8, paddingTop: 10 },
-  handle: { backgroundColor: rt.color.lineStrong, borderRadius: 999, height: 5, width: 40 },
-  sheetHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
-  sheetTitle: { color: rt.color.text, fontSize: 22, fontWeight: '900' },
-  sheetSub: { color: rt.color.text2, fontSize: 13 },
-  sheetLink: { color: rt.color.orange, fontSize: 12, fontWeight: '900' },
-  miniList: { gap: 10 },
-  miniRide: { alignItems: 'center', flexDirection: 'row', gap: 8 },
-  miniRideMain: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 12 },
-  miniRideSelected: { backgroundColor: rt.color.orangeWash, borderRadius: 12, marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 6 },
-  openButton: { alignItems: 'center', backgroundColor: rt.color.orangeWash, borderRadius: 999, flexDirection: 'row', gap: 2, paddingHorizontal: 10, paddingVertical: 6 },
-  openLabel: { color: rt.color.orange, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
-  pager: { alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'center', paddingBottom: 24, paddingTop: 12 },
-  pagerBtn: { alignItems: 'center', backgroundColor: rt.color.surface2, borderRadius: 999, height: 36, justifyContent: 'center', width: 36 },
-  pagerBtnDisabled: { opacity: 0.4 },
-  pagerLabel: { color: rt.color.text2, fontSize: 12, fontWeight: '900', minWidth: 50, textAlign: 'center' },
-  thumb: { borderRadius: 12, height: 56, overflow: 'hidden', width: 56 },
-  miniChips: { alignItems: 'center', flexDirection: 'row', gap: 6, marginBottom: 3 },
-  tinyChip: { paddingHorizontal: 6, paddingVertical: 3 },
-  liveText: { color: rt.color.neonDeep, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
-  miniTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
-  miniMeta: { color: rt.color.text2, fontSize: 11, marginTop: 2 },
-  emptySheet: { color: rt.color.text2, fontSize: 13, paddingVertical: 12, textAlign: 'center' },
-  noResults: { alignItems: 'center', backgroundColor: rt.color.bg, bottom: 0, justifyContent: 'center', left: 0, paddingHorizontal: 24, paddingTop: 120, position: 'absolute', right: 0, top: 0 },
-  noResultsCard: { alignItems: 'center', backgroundColor: rt.color.surface, borderRadius: 24, paddingHorizontal: 24, paddingVertical: 32, width: '100%' },
-  noResultsTitle: { color: rt.color.text, fontSize: 22, fontWeight: '900', marginTop: 16 },
-  noResultsBody: { color: rt.color.text2, fontSize: 14, lineHeight: 20, marginTop: 8, textAlign: 'center' },
-  noResultsButton: { backgroundColor: rt.color.ink, borderRadius: 999, marginTop: 24, paddingHorizontal: 22, paddingVertical: 12 },
-  noResultsButtonText: { color: rt.color.white, fontSize: 12, fontWeight: '900', letterSpacing: 0.5 },
-});
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: { backgroundColor: colors.bg, flex: 1 },
+    map: { flex: 1 },
+    pin: {
+      alignItems: 'center',
+      backgroundColor: rt.color.orange,
+      borderColor: rt.color.white,
+      borderRadius: 999,
+      borderWidth: 2,
+      height: 30,
+      justifyContent: 'center',
+      width: 30,
+    },
+    pinOwn: { backgroundColor: rt.color.neonDeep, borderColor: rt.color.ink },
+    pinSelected: { borderColor: rt.color.ink, transform: [{ scale: 1.3 }] },
+    searchBar: { flexDirection: 'row', gap: 8, left: 16, position: 'absolute', right: 16, top: 56 },
+    circleButton: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 999, height: 44, justifyContent: 'center', width: 44 },
+    searchPill: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 999, flex: 1, flexDirection: 'row', gap: 10, height: 44, paddingHorizontal: 16 },
+    searchInput: { color: colors.text, flex: 1, fontSize: 14, padding: 0 },
+    suggestions: { backgroundColor: colors.surface, borderRadius: 16, elevation: 4, left: 16 + 44 + 8, position: 'absolute', right: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 10, top: 56 + 50 },
+    suggestionRow: { alignItems: 'center', borderBottomColor: colors.line, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
+    suggestionMain: { color: colors.text, fontSize: 13, fontWeight: '700' },
+    suggestionSub: { color: colors.text2, fontSize: 11, marginTop: 1 },
+    floatChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, left: 16, position: 'absolute', right: 16, top: 160 },
+    radiusPicker: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      gap: 4,
+      left: 16,
+      padding: 4,
+      position: 'absolute',
+      top: 112,
+    },
+    radiusChip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+    radiusChipActive: { backgroundColor: rt.color.ink },
+    radiusChipText: { color: colors.text2, fontSize: 11, fontWeight: '900' },
+    radiusChipTextActive: { color: rt.color.white },
+    recenter: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 999, bottom: 240, height: 44, justifyContent: 'center', position: 'absolute', right: 16, width: 44 },
+    sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, bottom: 0, left: 0, overflow: 'hidden', paddingHorizontal: 18, paddingTop: 0, position: 'absolute', right: 0 },
+    handleArea: { alignItems: 'center', paddingBottom: 8, paddingTop: 10 },
+    handle: { backgroundColor: colors.lineStrong, borderRadius: 999, height: 5, width: 40 },
+    sheetHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
+    sheetTitle: { color: colors.text, fontSize: 22, fontWeight: '900' },
+    sheetSub: { color: colors.text2, fontSize: 13 },
+    sheetLink: { color: rt.color.orange, fontSize: 12, fontWeight: '900' },
+    miniList: { gap: 10 },
+    miniRide: { alignItems: 'center', flexDirection: 'row', gap: 8 },
+    miniRideMain: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 12 },
+    miniRideSelected: {
+      backgroundColor: colors.surface2,
+      borderColor: rt.color.neonDeep,
+      borderWidth: 1.5,
+      borderRadius: 12,
+      marginHorizontal: -9.5,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
+    },
+    openButton: { alignItems: 'center', backgroundColor: rt.color.orangeWash, borderRadius: 999, flexDirection: 'row', gap: 2, paddingHorizontal: 10, paddingVertical: 6 },
+    openLabel: { color: rt.color.orange, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
+    pager: { alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'center', paddingBottom: 24, paddingTop: 12 },
+    pagerBtn: { alignItems: 'center', backgroundColor: colors.surface2, borderRadius: 999, height: 36, justifyContent: 'center', width: 36 },
+    pagerBtnDisabled: { opacity: 0.4 },
+    pagerLabel: { color: colors.text2, fontSize: 12, fontWeight: '900', minWidth: 50, textAlign: 'center' },
+    thumb: { borderRadius: 12, height: 56, overflow: 'hidden', width: 56 },
+    miniChips: { alignItems: 'center', flexDirection: 'row', gap: 6, marginBottom: 3 },
+    tinyChip: { paddingHorizontal: 6, paddingVertical: 3 },
+    liveText: { color: rt.color.neonDeep, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
+    miniTitle: { color: colors.text, fontSize: 14, fontWeight: '900' },
+    miniMeta: { color: colors.text2, fontSize: 11, marginTop: 2 },
+    emptySheet: { color: colors.text2, fontSize: 13, paddingVertical: 12, textAlign: 'center' },
+    noResults: { alignItems: 'center', backgroundColor: colors.bg, bottom: 0, justifyContent: 'center', left: 0, paddingHorizontal: 24, paddingTop: 120, position: 'absolute', right: 0, top: 0 },
+    noResultsCard: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 24, paddingHorizontal: 24, paddingVertical: 32, width: '100%' },
+    noResultsTitle: { color: colors.text, fontSize: 22, fontWeight: '900', marginTop: 16 },
+    noResultsBody: { color: colors.text2, fontSize: 14, lineHeight: 20, marginTop: 8, textAlign: 'center' },
+    noResultsButton: { backgroundColor: rt.color.ink, borderRadius: 999, marginTop: 24, paddingHorizontal: 22, paddingVertical: 12 },
+    noResultsButtonText: { color: rt.color.white, fontSize: 12, fontWeight: '900', letterSpacing: 0.5 },
+  });
+}

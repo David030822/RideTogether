@@ -2,50 +2,116 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Location from 'expo-location';
 import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Avatar, Chip, Display, Field, Label, LiveBadge, RideCard, rt } from '@/components/ridetogether-ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Avatar, Chip, Display, Label, LiveBadge, RideCard, rt } from '@/components/ridetogether-ui';
+import { autocompletePlaces, getPlaceLocation, PlaceSuggestion } from '@/src/api/places';
 import { getNearbyRides } from '@/src/api/rides';
 import { useSession } from '@/src/context/AuthContext';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import type { Ride, RideUser } from '@/src/types/ride';
+
+type RadiusValue = number | 'off';
+
+const RADIUS_OPTIONS: RadiusValue[] = [10, 25, 50, 100, 'off'];
 
 export default function DiscoveryScreen() {
   const { token } = useSession();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [rides, setRides] = useState<Ride[]>([]);
   const [loading, setLoading] = useState(true);
   const [cityName, setCityName] = useState('Nearby');
   const [search, setSearch] = useState('');
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [searchedPlace, setSearchedPlace] = useState<{ lat: number; lng: number; label: string } | null>(null);
   const [activeType, setActiveType] = useState<string | null>(null);
-  const [radiusKm, setRadiusKm] = useState(50);
+  const [radiusKm, setRadiusKm] = useState<RadiusValue>(50);
+  const searchInputRef = useRef<TextInput>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadRides(radiusKm);
-    }, [radiusKm]),
-  );
+  useEffect(() => {
+    if (search.trim().length < 3) {
+      setSuggestions([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(async () => {
+      try {
+        const results = await autocompletePlaces(search, controller.signal);
+        setSuggestions(results);
+      } catch {
+        // ignore aborts/network errors
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [search]);
 
-  async function loadRides(radius: number) {
+  const loadRides = useCallback(async (radius: RadiusValue) => {
     setLoading(true);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
       let lat = 52.52;
       let lng = 13.405;
 
-      if (status === 'granted') {
-        const pos = await Location.getCurrentPositionAsync({});
-        lat = pos.coords.latitude;
-        lng = pos.coords.longitude;
-        const rev = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
-        if (rev[0]?.city) setCityName(rev[0].city);
+      if (searchedPlace) {
+        lat = searchedPlace.lat;
+        lng = searchedPlace.lng;
+        setCityName(searchedPlace.label);
+      } else {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+
+        if (status === 'granted') {
+          const pos = await Location.getCurrentPositionAsync({});
+          lat = pos.coords.latitude;
+          lng = pos.coords.longitude;
+          const rev = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+          if (rev[0]?.city) setCityName(rev[0].city);
+        }
       }
 
-      const data = await getNearbyRides(lat, lng, radius);
+      const data = await getNearbyRides(
+        lat,
+        lng,
+        radius === 'off' ? null : radius,
+        { ...(activeType ? { type: activeType } : {}), ...(radius === 'off' ? { all: true } : {}) },
+      );
       setRides(data);
     } catch {
       // silently show empty state
     } finally {
       setLoading(false);
     }
+  }, [activeType, searchedPlace]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadRides(radiusKm);
+    }, [loadRides, radiusKm]),
+  );
+
+  async function selectSuggestion(s: PlaceSuggestion) {
+    setSearchFocused(false);
+    setSuggestions([]);
+    setSearch(s.mainText);
+    setCityName(s.mainText);
+    searchInputRef.current?.blur();
+    Keyboard.dismiss();
+    const loc = await getPlaceLocation(s.placeId);
+    if (!loc) return;
+    setSearchedPlace({ lat: loc.lat, lng: loc.lng, label: s.mainText });
+  }
+
+  function clearSearch() {
+    setSearch('');
+    setSuggestions([]);
+    setSearchFocused(false);
+    setSearchedPlace(null);
+    setCityName('Nearby');
+    searchInputRef.current?.blur();
+    Keyboard.dismiss();
   }
 
   const today = new Date();
@@ -57,7 +123,6 @@ export default function DiscoveryScreen() {
   const filtered = rides.filter((r) => {
     if (new Date(r.date) < cutoff) return false;
     if (activeType && r.type !== activeType) return false;
-    if (search && !r.title.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   });
 
@@ -75,6 +140,7 @@ export default function DiscoveryScreen() {
   const todayCount = otherRides.filter((r) => rideBucket(new Date(r.date), today) === 'today').length;
 
   const displayRides = otherRides.slice(0, 10);
+  const heroCount = radiusKm === 'off' ? otherRides.length : (bucketCount || otherRides.length);
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -83,12 +149,12 @@ export default function DiscoveryScreen() {
           <Text style={styles.dateText}>{dateLabel}</Text>
           <View style={styles.locationRow}>
             <Text style={styles.location}>{cityName}</Text>
-            <MaterialIcons name="keyboard-arrow-down" size={22} color={rt.color.text} />
+            <MaterialIcons name="keyboard-arrow-down" size={22} color={colors.text} />
           </View>
         </View>
         <View style={styles.actionRow}>
           <Pressable style={styles.bellButton}>
-            <MaterialIcons name="notifications-none" size={20} color={rt.color.text} />
+            <MaterialIcons name="notifications-none" size={20} color={colors.text} />
           </Pressable>
           <Avatar size={40} seed={1} initials="ME" />
         </View>
@@ -97,9 +163,11 @@ export default function DiscoveryScreen() {
       <View style={styles.radiusRow}>
         <Text style={styles.radiusLabel}>Radius</Text>
         <View style={styles.radiusChips}>
-          {[10, 25, 50, 100].map((r) => (
+          {RADIUS_OPTIONS.map((r) => (
             <Pressable key={r} onPress={() => setRadiusKm(r)} style={[styles.radiusChip, radiusKm === r && styles.radiusChipActive]}>
-              <Text style={[styles.radiusChipText, radiusKm === r && styles.radiusChipTextActive]}>{r} km</Text>
+              <Text style={[styles.radiusChipText, radiusKm === r && styles.radiusChipTextActive]}>
+                {r === 'off' ? 'Off' : `${r} km`}
+              </Text>
             </Pressable>
           ))}
         </View>
@@ -115,8 +183,8 @@ export default function DiscoveryScreen() {
           <>
             {todayCount > 0 && <LiveBadge>{todayCount} LIVE</LiveBadge>}
             <View style={styles.heroTitle}>
-              <Display light>{bucketCount || otherRides.length} ride{(bucketCount || otherRides.length) === 1 ? '' : 's'}</Display>
-              <Display light style={styles.heroMuted}>near you</Display>
+              <Display light>{heroCount} ride{heroCount === 1 ? '' : 's'}</Display>
+              <Display light style={styles.heroMuted}>{radiusKm === 'off' ? 'worldwide' : 'near you'}</Display>
               <Display style={styles.heroOrange}>{bucketLabel(bucket)}.</Display>
             </View>
             {closest && (
@@ -141,7 +209,24 @@ export default function DiscoveryScreen() {
 
       <View style={styles.searchRow}>
         <View style={{ flex: 1 }}>
-          <Field icon="search" placeholder="Search rides, riders, places" value={search} onChangeText={setSearch} />
+          <View style={styles.searchField}>
+            <MaterialIcons name="search" size={18} color={colors.text3} />
+            <TextInput
+              ref={searchInputRef}
+              style={styles.searchInput}
+              placeholder="Search places"
+              placeholderTextColor={colors.text3}
+              value={search}
+              onChangeText={setSearch}
+              onFocus={() => setSearchFocused(true)}
+              returnKeyType="search"
+            />
+            {search.length > 0 && (
+              <Pressable onPress={clearSearch} hitSlop={8}>
+                <MaterialIcons name="close" size={18} color={colors.text3} />
+              </Pressable>
+            )}
+          </View>
         </View>
         {activeType && (
           <Pressable style={styles.filterButton} onPress={() => setActiveType(null)}>
@@ -153,10 +238,24 @@ export default function DiscoveryScreen() {
         )}
         {!activeType && (
           <Pressable style={styles.filterButton}>
-            <MaterialIcons name="tune" size={20} color={rt.color.text} />
+            <MaterialIcons name="tune" size={20} color={colors.text} />
           </Pressable>
         )}
       </View>
+
+      {searchFocused && suggestions.length > 0 && (
+        <View style={styles.suggestions}>
+          {suggestions.map((s) => (
+            <Pressable key={s.placeId} onPress={() => selectSuggestion(s)} style={styles.suggestionRow}>
+              <MaterialIcons name="place" size={16} color={rt.color.orange} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.suggestionMain} numberOfLines={1}>{s.mainText}</Text>
+                {s.secondaryText ? <Text style={styles.suggestionSub} numberOfLines={1}>{s.secondaryText}</Text> : null}
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {(['ROAD', 'GRAVEL', 'MTB', 'CASUAL'] as const).map((t) => (
@@ -167,7 +266,7 @@ export default function DiscoveryScreen() {
       </ScrollView>
 
       <View style={styles.sectionHeader}>
-        <Label color={rt.color.text}>Up next</Label>
+        <Label color={colors.text}>Up next</Label>
         <Text style={styles.sectionLink}>All</Text>
       </View>
 
@@ -175,7 +274,7 @@ export default function DiscoveryScreen() {
         <ActivityIndicator color={rt.color.orange} style={{ marginTop: 24 }} />
       ) : displayRides.length === 0 ? (
         <View style={styles.emptyState}>
-          <MaterialIcons name="directions-bike" size={40} color={rt.color.text3} />
+          <MaterialIcons name="directions-bike" size={40} color={colors.text3} />
           <Text style={styles.emptyText}>No rides nearby yet.</Text>
           <Text style={styles.emptyHint}>Be the first — tap + to create one.</Text>
         </View>
@@ -277,98 +376,138 @@ function bucketLabel(bucket: Bucket | null): string {
   }
 }
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: rt.color.bg, flex: 1 },
-  content: { paddingBottom: 24, paddingHorizontal: 18, paddingTop: 56 },
-  topBar: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
-  dateText: { color: rt.color.text3, fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
-  locationRow: { alignItems: 'center', flexDirection: 'row', marginTop: 2 },
-  location: { color: rt.color.text, fontSize: 24, fontWeight: '900' },
-  actionRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
-  bellButton: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    height: 40,
-    justifyContent: 'center',
-    width: 40,
-  },
-  hero: {
-    backgroundColor: rt.color.ink,
-    borderRadius: 24,
-    marginBottom: 18,
-    minHeight: 140,
-    overflow: 'hidden',
-    padding: 20,
-    position: 'relative',
-  },
-  heroStripes: {
-    flexDirection: 'row',
-    gap: 9,
-    height: 150,
-    opacity: 0.18,
-    position: 'absolute',
-    right: -30,
-    top: -18,
-    transform: [{ rotate: '24deg' }],
-    width: 140,
-  },
-  heroStripe: { backgroundColor: rt.color.orange, width: 5 },
-  heroTitle: { marginTop: 12 },
-  heroMuted: { color: 'rgba(255,255,255,0.66)' },
-  heroOrange: { color: rt.color.orange },
-  heroFooter: { alignItems: 'flex-end', flexDirection: 'row', gap: 12, justifyContent: 'space-between', marginTop: 14 },
-  heroCopy: { color: 'rgba(255,255,255,0.66)', flex: 1, fontSize: 13, lineHeight: 19 },
-  neonText: { color: rt.color.neon, fontWeight: '900' },
-  heroButton: { backgroundColor: rt.color.orange, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 11 },
-  heroButtonText: { color: rt.color.white, fontSize: 13, fontWeight: '900' },
-  searchRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  filterButton: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    height: 52,
-    justifyContent: 'center',
-    position: 'relative',
-    width: 52,
-  },
-  filterBadge: {
-    alignItems: 'center',
-    backgroundColor: rt.color.orange,
-    borderColor: rt.color.bg,
-    borderRadius: 9,
-    borderWidth: 2,
-    height: 18,
-    justifyContent: 'center',
-    position: 'absolute',
-    right: -5,
-    top: -5,
-    width: 18,
-  },
-  filterBadgeText: { color: rt.color.white, fontSize: 9, fontWeight: '900' },
-  chips: { gap: 8, paddingBottom: 16 },
-  sectionHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12, marginTop: 2 },
-  sectionLink: { color: rt.color.orange, fontSize: 12, fontWeight: '900' },
-  cards: { gap: 14 },
-  emptyState: { alignItems: 'center', gap: 8, paddingTop: 48 },
-  emptyText: { color: rt.color.text2, fontSize: 16, fontWeight: '900' },
-  emptyHint: { color: rt.color.text3, fontSize: 13 },
-  radiusRow: { alignItems: 'center', flexDirection: 'row', gap: 10, marginBottom: 10 },
-  radiusLabel: { color: rt.color.text3, fontSize: 11, fontWeight: '900', letterSpacing: 0.7 },
-  radiusChips: { flex: 1, flexDirection: 'row', gap: 6 },
-  radiusChip: {
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  radiusChipActive: { backgroundColor: rt.color.ink, borderColor: rt.color.ink },
-  radiusChipText: { color: rt.color.text2, fontSize: 11, fontWeight: '900' },
-  radiusChipTextActive: { color: rt.color.white },
-});
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: { backgroundColor: colors.bg, flex: 1 },
+    content: { paddingBottom: 24, paddingHorizontal: 18, paddingTop: 56 },
+    topBar: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
+    dateText: { color: colors.text3, fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
+    locationRow: { alignItems: 'center', flexDirection: 'row', marginTop: 2 },
+    location: { color: colors.text, fontSize: 24, fontWeight: '900' },
+    actionRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
+    bellButton: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      height: 40,
+      justifyContent: 'center',
+      width: 40,
+    },
+    hero: {
+      backgroundColor: colors.featureBg,
+      borderRadius: 24,
+      marginBottom: 18,
+      minHeight: 140,
+      overflow: 'hidden',
+      padding: 20,
+      position: 'relative',
+    },
+    heroStripes: {
+      flexDirection: 'row',
+      gap: 9,
+      height: 150,
+      opacity: 0.18,
+      position: 'absolute',
+      right: -30,
+      top: -18,
+      transform: [{ rotate: '24deg' }],
+      width: 140,
+    },
+    heroStripe: { backgroundColor: rt.color.orange, width: 5 },
+    heroTitle: { marginTop: 12 },
+    heroMuted: { color: 'rgba(255,255,255,0.66)' },
+    heroOrange: { color: rt.color.orange },
+    heroFooter: { alignItems: 'flex-end', flexDirection: 'row', gap: 12, justifyContent: 'space-between', marginTop: 14 },
+    heroCopy: { color: 'rgba(255,255,255,0.66)', flex: 1, fontSize: 13, lineHeight: 19 },
+    neonText: { color: rt.color.neon, fontWeight: '900' },
+    heroButton: { backgroundColor: rt.color.orange, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 11 },
+    heroButtonText: { color: rt.color.white, fontSize: 13, fontWeight: '900' },
+    searchRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+    searchField: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      gap: 10,
+      height: 52,
+      paddingHorizontal: 14,
+    },
+    searchInput: {
+      color: colors.text,
+      flex: 1,
+      fontSize: 14,
+      fontWeight: '700',
+      padding: 0,
+    },
+    suggestions: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1,
+      marginBottom: 12,
+      marginTop: -6,
+      overflow: 'hidden',
+    },
+    suggestionRow: {
+      alignItems: 'center',
+      borderBottomColor: colors.line,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      flexDirection: 'row',
+      gap: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 11,
+    },
+    suggestionMain: { color: colors.text, fontSize: 13, fontWeight: '800' },
+    suggestionSub: { color: colors.text2, fontSize: 11, marginTop: 1 },
+    filterButton: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      height: 52,
+      justifyContent: 'center',
+      position: 'relative',
+      width: 52,
+    },
+    filterBadge: {
+      alignItems: 'center',
+      backgroundColor: rt.color.orange,
+      borderColor: colors.bg,
+      borderRadius: 9,
+      borderWidth: 2,
+      height: 18,
+      justifyContent: 'center',
+      position: 'absolute',
+      right: -5,
+      top: -5,
+      width: 18,
+    },
+    filterBadgeText: { color: rt.color.white, fontSize: 9, fontWeight: '900' },
+    chips: { gap: 8, paddingBottom: 16 },
+    sectionHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12, marginTop: 2 },
+    sectionLink: { color: rt.color.orange, fontSize: 12, fontWeight: '900' },
+    cards: { gap: 14 },
+    emptyState: { alignItems: 'center', gap: 8, paddingTop: 48 },
+    emptyText: { color: colors.text2, fontSize: 16, fontWeight: '900' },
+    emptyHint: { color: colors.text3, fontSize: 13 },
+    radiusRow: { alignItems: 'center', flexDirection: 'row', gap: 10, marginBottom: 10 },
+    radiusLabel: { color: colors.text3, fontSize: 11, fontWeight: '900', letterSpacing: 0.7 },
+    radiusChips: { flex: 1, flexDirection: 'row', gap: 6 },
+    radiusChip: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    radiusChipActive: { backgroundColor: rt.color.ink, borderColor: rt.color.ink },
+    radiusChipText: { color: colors.text2, fontSize: 11, fontWeight: '900' },
+    radiusChipTextActive: { color: rt.color.white },
+  });
+}

@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Avatar, Chip, Label, PrimaryButton, rt } from '@/components/ridetogether-ui';
 import { getMe, updateMe, Gender, UserProfile } from '@/src/api/users';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 
 const GENDERS: { value: Gender; label: string }[] = [
   { value: 'male', label: 'Male' },
@@ -23,6 +24,8 @@ const GENDERS: { value: Gender; label: string }[] = [
 ];
 
 export default function ProfileDetailScreen() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -114,7 +117,7 @@ export default function ProfileDetailScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.topRow}>
           <Pressable onPress={() => router.back()} style={styles.circleButton}>
-            <MaterialIcons name="chevron-left" size={22} color={rt.color.text} />
+            <MaterialIcons name="chevron-left" size={22} color={colors.text} />
           </Pressable>
           <Text style={styles.topTitle}>Edit profile</Text>
           <View style={styles.circleButton} />
@@ -133,7 +136,7 @@ export default function ProfileDetailScreen() {
           value={name}
           onChangeText={setName}
           placeholder="Your name"
-          placeholderTextColor={rt.color.text3}
+          placeholderTextColor={colors.text3}
         />
 
         <Label style={styles.fieldLabel}>Username</Label>
@@ -142,7 +145,7 @@ export default function ProfileDetailScreen() {
           value={username}
           onChangeText={setUsername}
           placeholder="3-24 chars, letters/numbers/_/."
-          placeholderTextColor={rt.color.text3}
+          placeholderTextColor={colors.text3}
           autoCapitalize="none"
         />
 
@@ -152,20 +155,20 @@ export default function ProfileDetailScreen() {
           value={email}
           onChangeText={setEmail}
           placeholder="you@example.com"
-          placeholderTextColor={rt.color.text3}
+          placeholderTextColor={colors.text3}
           autoCapitalize="none"
           keyboardType="email-address"
         />
 
         <Pressable style={styles.passwordRow} onPress={() => router.push('/change-password')}>
           <View style={styles.passwordIcon}>
-            <MaterialIcons name="lock-outline" size={18} color={rt.color.text2} />
+            <MaterialIcons name="lock-outline" size={18} color={colors.text2} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.passwordTitle}>Change password</Text>
             <Text style={styles.passwordSub}>Update your account password</Text>
           </View>
-          <MaterialIcons name="chevron-right" size={20} color={rt.color.text3} />
+          <MaterialIcons name="chevron-right" size={20} color={colors.text3} />
         </Pressable>
 
         <Label style={styles.sectionLabel}>Optional details</Label>
@@ -178,7 +181,7 @@ export default function ProfileDetailScreen() {
               value={age}
               onChangeText={setAge}
               placeholder="—"
-              placeholderTextColor={rt.color.text3}
+              placeholderTextColor={colors.text3}
               keyboardType="number-pad"
               maxLength={3}
             />
@@ -190,7 +193,7 @@ export default function ProfileDetailScreen() {
               value={heightCm}
               onChangeText={setHeightCm}
               placeholder="—"
-              placeholderTextColor={rt.color.text3}
+              placeholderTextColor={colors.text3}
               keyboardType="number-pad"
               maxLength={3}
             />
@@ -205,7 +208,7 @@ export default function ProfileDetailScreen() {
               value={weightKg}
               onChangeText={setWeightKg}
               placeholder="—"
-              placeholderTextColor={rt.color.text3}
+              placeholderTextColor={colors.text3}
               keyboardType="number-pad"
               maxLength={3}
             />
@@ -239,47 +242,49 @@ export default function ProfileDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: rt.color.bg, flex: 1 },
-  loadingScreen: { alignItems: 'center', backgroundColor: rt.color.bg, flex: 1, justifyContent: 'center' },
-  content: { paddingBottom: 40, paddingHorizontal: 18, paddingTop: 56 },
-  topRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
-  topTitle: { color: rt.color.text, fontSize: 16, fontWeight: '900', letterSpacing: 0.3 },
-  circleButton: { alignItems: 'center', backgroundColor: rt.color.surface, borderRadius: 999, height: 40, justifyContent: 'center', width: 40 },
-  avatarBlock: { alignItems: 'center', gap: 8, marginBottom: 20 },
-  chips: { flexDirection: 'row', gap: 6 },
-  fieldLabel: { marginBottom: 6, marginTop: 14 },
-  sectionLabel: { marginBottom: 6, marginTop: 24 },
-  input: {
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    color: rt.color.text,
-    fontSize: 15,
-    fontWeight: '700',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  passwordRow: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 18,
-    padding: 12,
-  },
-  passwordIcon: { alignItems: 'center', backgroundColor: rt.color.surface2, borderRadius: 10, height: 36, justifyContent: 'center', width: 36 },
-  passwordTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
-  passwordSub: { color: rt.color.text2, fontSize: 12, marginTop: 2 },
-  row: { flexDirection: 'row', gap: 12 },
-  col: { flex: 1 },
-  genderRow: { flexDirection: 'row', gap: 4, marginTop: 0 },
-  genderChip: { alignItems: 'center', backgroundColor: rt.color.surface, borderColor: rt.color.line, borderRadius: 10, borderWidth: 1.5, flex: 1, paddingVertical: 10 },
-  genderChipActive: { backgroundColor: rt.color.ink, borderColor: rt.color.ink },
-  genderChipText: { color: rt.color.text2, fontSize: 11, fontWeight: '900', letterSpacing: 0.3 },
-  genderChipTextActive: { color: rt.color.white },
-});
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: { backgroundColor: colors.bg, flex: 1 },
+    loadingScreen: { alignItems: 'center', backgroundColor: colors.bg, flex: 1, justifyContent: 'center' },
+    content: { paddingBottom: 40, paddingHorizontal: 18, paddingTop: 56 },
+    topRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 18 },
+    topTitle: { color: colors.text, fontSize: 16, fontWeight: '900', letterSpacing: 0.3 },
+    circleButton: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 999, height: 40, justifyContent: 'center', width: 40 },
+    avatarBlock: { alignItems: 'center', gap: 8, marginBottom: 20 },
+    chips: { flexDirection: 'row', gap: 6 },
+    fieldLabel: { marginBottom: 6, marginTop: 14 },
+    sectionLabel: { marginBottom: 6, marginTop: 24 },
+    input: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '700',
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    passwordRow: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      gap: 12,
+      marginTop: 18,
+      padding: 12,
+    },
+    passwordIcon: { alignItems: 'center', backgroundColor: colors.surface2, borderRadius: 10, height: 36, justifyContent: 'center', width: 36 },
+    passwordTitle: { color: colors.text, fontSize: 14, fontWeight: '900' },
+    passwordSub: { color: colors.text2, fontSize: 12, marginTop: 2 },
+    row: { flexDirection: 'row', gap: 12 },
+    col: { flex: 1 },
+    genderRow: { flexDirection: 'row', gap: 4, marginTop: 0 },
+    genderChip: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 10, borderWidth: 1.5, flex: 1, paddingVertical: 10 },
+    genderChipActive: { backgroundColor: colors.featureBg, borderColor: colors.featureBg },
+    genderChipText: { color: colors.text2, fontSize: 11, fontWeight: '900', letterSpacing: 0.3 },
+    genderChipTextActive: { color: rt.color.white },
+  });
+}

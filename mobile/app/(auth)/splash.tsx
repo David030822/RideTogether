@@ -1,8 +1,12 @@
 import { router } from 'expo-router';
+import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Display, Label, Logo, PhotoBlock, PrimaryButton, rt } from '@/components/ridetogether-ui';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 
 export default function SplashScreen() {
+  const { colors, dark } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <View style={styles.screen}>
       <PhotoBlock seed={0} label="DOLOMITES / 06:42" />
@@ -33,75 +37,77 @@ export default function SplashScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    backgroundColor: rt.color.ink,
-    flex: 1,
-    position: 'relative',
-  },
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(11,11,12,0.5)',
-  },
-  brandRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    left: 24,
-    position: 'absolute',
-    right: 24,
-    top: 78,
-  },
-  version: {
-    color: 'rgba(255,255,255,0.55)',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.2,
-  },
-  coords: {
-    left: 24,
-    position: 'absolute',
-    top: 130,
-  },
-  coordText: {
-    color: 'rgba(255,255,255,0.4)',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    lineHeight: 18,
-  },
-  ridersText: {
-    color: rt.color.neon,
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1,
-    marginTop: 8,
-  },
-  copy: {
-    bottom: 180,
-    gap: 14,
-    left: 24,
-    position: 'absolute',
-    right: 24,
-  },
-  subcopy: {
-    color: 'rgba(255,255,255,0.72)',
-    fontSize: 15,
-    lineHeight: 23,
-    maxWidth: 300,
-  },
-  ctas: {
-    bottom: 50,
-    gap: 10,
-    left: 20,
-    position: 'absolute',
-    right: 20,
-  },
-  loginLink: {
-    color: rt.color.white,
-    fontSize: 14,
-    fontWeight: '800',
-    padding: 14,
-    textAlign: 'center',
-  },
-});
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: {
+      backgroundColor: colors.featureBg,
+      flex: 1,
+      position: 'relative',
+    },
+    overlay: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: 'rgba(11,11,12,0.5)',
+    },
+    brandRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      left: 24,
+      position: 'absolute',
+      right: 24,
+      top: 78,
+    },
+    version: {
+      color: 'rgba(255,255,255,0.55)',
+      fontSize: 10,
+      fontWeight: '800',
+      letterSpacing: 1.2,
+    },
+    coords: {
+      left: 24,
+      position: 'absolute',
+      top: 130,
+    },
+    coordText: {
+      color: 'rgba(255,255,255,0.4)',
+      fontSize: 10,
+      fontWeight: '700',
+      letterSpacing: 1.2,
+      lineHeight: 18,
+    },
+    ridersText: {
+      color: rt.color.neon,
+      fontSize: 10,
+      fontWeight: '900',
+      letterSpacing: 1,
+      marginTop: 8,
+    },
+    copy: {
+      bottom: 180,
+      gap: 14,
+      left: 24,
+      position: 'absolute',
+      right: 24,
+    },
+    subcopy: {
+      color: 'rgba(255,255,255,0.72)',
+      fontSize: 15,
+      lineHeight: 23,
+      maxWidth: 300,
+    },
+    ctas: {
+      bottom: 50,
+      gap: 10,
+      left: 20,
+      position: 'absolute',
+      right: 20,
+    },
+    loginLink: {
+      color: rt.color.white,
+      fontSize: 14,
+      fontWeight: '800',
+      padding: 14,
+      textAlign: 'center',
+    },
+  });
+}

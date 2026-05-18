@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -13,9 +13,12 @@ import {
 import { Avatar, Chip, Label, StatTile, rt } from '@/components/ridetogether-ui';
 import { getRideBuddy } from '@/src/api/users';
 import type { RideBuddy } from '@/src/api/users';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 
 export default function BuddyProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const [buddy, setBuddy] = useState<RideBuddy | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -45,7 +48,7 @@ export default function BuddyProfileScreen() {
       <View style={styles.screen}>
         <View style={styles.topRow}>
           <Pressable onPress={() => router.back()} style={styles.circleButton}>
-            <MaterialIcons name="chevron-left" size={22} color={rt.color.text} />
+            <MaterialIcons name="chevron-left" size={22} color={colors.text} />
           </Pressable>
           <Text style={styles.topTitle}>Ride buddy</Text>
           <View style={styles.circleButtonGhost} />
@@ -151,134 +154,136 @@ function getInitials(name: string): string {
     .toUpperCase() || 'RT';
 }
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: rt.color.bg, flex: 1 },
-  loadingScreen: { alignItems: 'center', backgroundColor: rt.color.bg, flex: 1, justifyContent: 'center' },
-  topRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: 56,
-  },
-  topTitle: { color: rt.color.text, fontSize: 16, fontWeight: '900', letterSpacing: 0.3 },
-  circleButton: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderRadius: 999,
-    height: 40,
-    justifyContent: 'center',
-    width: 40,
-  },
-  circleButtonGhost: { height: 40, width: 40 },
-  empty: { alignItems: 'center', flex: 1, justifyContent: 'center', paddingHorizontal: 28 },
-  emptyTitle: { color: rt.color.text, fontSize: 18, fontWeight: '900' },
-  emptySub: { color: rt.color.text2, fontSize: 13, marginTop: 6, textAlign: 'center' },
-  headerStrip: {
-    backgroundColor: rt.color.ink,
-    height: 130,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  headerStripes: {
-    flexDirection: 'row',
-    gap: 9,
-    height: 180,
-    opacity: 0.16,
-    position: 'absolute',
-    right: -20,
-    top: -26,
-    transform: [{ rotate: '24deg' }],
-    width: 160,
-  },
-  headerStripe: { backgroundColor: rt.color.orange, width: 5 },
-  headerContent: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    left: 18,
-    position: 'absolute',
-    right: 18,
-    top: 50,
-  },
-  headerButton: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 999,
-    height: 40,
-    justifyContent: 'center',
-    width: 40,
-  },
-  headerButtonGhost: { height: 40, width: 40 },
-  content: { paddingBottom: 34, paddingHorizontal: 18 },
-  identityRow: {
-    alignItems: 'flex-end',
-    flexDirection: 'row',
-    gap: 14,
-    marginTop: -46,
-  },
-  identityText: { flex: 1, paddingBottom: 6, paddingTop: 32 },
-  chips: { flexDirection: 'row', gap: 6, marginBottom: 5 },
-  name: { color: rt.color.text, fontSize: 24, fontWeight: '900' },
-  profileMeta: { color: rt.color.text2, fontSize: 12, marginTop: 2 },
-  stats: {
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 16,
-    borderWidth: 1,
-    flexDirection: 'row',
-    marginTop: 18,
-    overflow: 'hidden',
-  },
-  ageTile: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-    paddingVertical: 14,
-  },
-  ageValue: { color: rt.color.text, fontSize: 21, fontWeight: '900', lineHeight: 24 },
-  ageLabel: {
-    color: rt.color.text3,
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.7,
-    marginTop: 5,
-    textTransform: 'uppercase',
-  },
-  sectionLabel: { marginBottom: 8, marginTop: 22 },
-  bikeCard: {
-    alignItems: 'center',
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 14,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: 12,
-    padding: 12,
-  },
-  bikeIcon: {
-    alignItems: 'center',
-    backgroundColor: rt.color.orangeSoft,
-    borderRadius: 10,
-    height: 44,
-    justifyContent: 'center',
-    width: 44,
-  },
-  bikeThumb: { backgroundColor: rt.color.surface2, borderRadius: 10, height: 44, width: 56 },
-  cardTitle: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
-  cardSub: { color: rt.color.text2, fontSize: 12, marginTop: 2 },
-  feedbackList: { gap: 10 },
-  feedbackCard: {
-    backgroundColor: rt.color.surface,
-    borderColor: rt.color.line,
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 14,
-  },
-  feedbackHeader: { gap: 2, marginBottom: 8 },
-  feedbackAuthor: { color: rt.color.text, fontSize: 14, fontWeight: '900' },
-  feedbackRide: { color: rt.color.text3, fontSize: 11, fontWeight: '800' },
-  feedbackNote: { color: rt.color.text, fontSize: 13, fontWeight: '700', lineHeight: 19 },
-  feedbackScores: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
-});
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: { backgroundColor: colors.bg, flex: 1 },
+    loadingScreen: { alignItems: 'center', backgroundColor: colors.bg, flex: 1, justifyContent: 'center' },
+    topRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingHorizontal: 18,
+      paddingTop: 56,
+    },
+    topTitle: { color: colors.text, fontSize: 16, fontWeight: '900', letterSpacing: 0.3 },
+    circleButton: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: 999,
+      height: 40,
+      justifyContent: 'center',
+      width: 40,
+    },
+    circleButtonGhost: { height: 40, width: 40 },
+    empty: { alignItems: 'center', flex: 1, justifyContent: 'center', paddingHorizontal: 28 },
+    emptyTitle: { color: colors.text, fontSize: 18, fontWeight: '900' },
+    emptySub: { color: colors.text2, fontSize: 13, marginTop: 6, textAlign: 'center' },
+    headerStrip: {
+      backgroundColor: colors.featureBg,
+      height: 130,
+      overflow: 'hidden',
+      position: 'relative',
+    },
+    headerStripes: {
+      flexDirection: 'row',
+      gap: 9,
+      height: 180,
+      opacity: 0.16,
+      position: 'absolute',
+      right: -20,
+      top: -26,
+      transform: [{ rotate: '24deg' }],
+      width: 160,
+    },
+    headerStripe: { backgroundColor: rt.color.orange, width: 5 },
+    headerContent: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      left: 18,
+      position: 'absolute',
+      right: 18,
+      top: 50,
+    },
+    headerButton: {
+      alignItems: 'center',
+      backgroundColor: 'rgba(255,255,255,0.12)',
+      borderRadius: 999,
+      height: 40,
+      justifyContent: 'center',
+      width: 40,
+    },
+    headerButtonGhost: { height: 40, width: 40 },
+    content: { paddingBottom: 34, paddingHorizontal: 18 },
+    identityRow: {
+      alignItems: 'flex-end',
+      flexDirection: 'row',
+      gap: 14,
+      marginTop: -46,
+    },
+    identityText: { flex: 1, paddingBottom: 6, paddingTop: 32 },
+    chips: { flexDirection: 'row', gap: 6, marginBottom: 5 },
+    name: { color: colors.text, fontSize: 24, fontWeight: '900' },
+    profileMeta: { color: colors.text2, fontSize: 12, marginTop: 2 },
+    stats: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 16,
+      borderWidth: 1,
+      flexDirection: 'row',
+      marginTop: 18,
+      overflow: 'hidden',
+    },
+    ageTile: {
+      alignItems: 'center',
+      flex: 1,
+      justifyContent: 'center',
+      paddingHorizontal: 6,
+      paddingVertical: 14,
+    },
+    ageValue: { color: colors.text, fontSize: 21, fontWeight: '900', lineHeight: 24 },
+    ageLabel: {
+      color: colors.text3,
+      fontSize: 9,
+      fontWeight: '900',
+      letterSpacing: 0.7,
+      marginTop: 5,
+      textTransform: 'uppercase',
+    },
+    sectionLabel: { marginBottom: 8, marginTop: 22 },
+    bikeCard: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1,
+      flexDirection: 'row',
+      gap: 12,
+      padding: 12,
+    },
+    bikeIcon: {
+      alignItems: 'center',
+      backgroundColor: rt.color.orangeSoft,
+      borderRadius: 10,
+      height: 44,
+      justifyContent: 'center',
+      width: 44,
+    },
+    bikeThumb: { backgroundColor: colors.surface2, borderRadius: 10, height: 44, width: 56 },
+    cardTitle: { color: colors.text, fontSize: 14, fontWeight: '900' },
+    cardSub: { color: colors.text2, fontSize: 12, marginTop: 2 },
+    feedbackList: { gap: 10 },
+    feedbackCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1,
+      padding: 14,
+    },
+    feedbackHeader: { gap: 2, marginBottom: 8 },
+    feedbackAuthor: { color: colors.text, fontSize: 14, fontWeight: '900' },
+    feedbackRide: { color: colors.text3, fontSize: 11, fontWeight: '800' },
+    feedbackNote: { color: colors.text, fontSize: 13, fontWeight: '700', lineHeight: 19 },
+    feedbackScores: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  });
+}

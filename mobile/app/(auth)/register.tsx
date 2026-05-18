@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { router } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useSession } from '@/src/context/AuthContext';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import { apiClient } from '@/src/api/client';
 import {
   Display,
@@ -27,6 +28,8 @@ type RegisterForm = z.infer<typeof registerSchema>;
 export default function RegisterScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const { signIn } = useSession();
+  const { colors, dark } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const {
     control,
     handleSubmit,
@@ -178,133 +181,135 @@ export default function RegisterScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    backgroundColor: rt.color.bg,
-    flex: 1,
-    paddingBottom: 24,
-    paddingHorizontal: 24,
-    paddingTop: 58,
-  },
-  topBar: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 26,
-  },
-  progressRow: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  progressBar: {
-    backgroundColor: rt.color.lineStrong,
-    borderRadius: 3,
-    height: 4,
-    width: 24,
-  },
-  progressActive: {
-    backgroundColor: rt.color.orange,
-  },
-  stepLabel: {
-    marginBottom: 8,
-  },
-  subcopy: {
-    color: rt.color.text2,
-    fontSize: 14,
-    lineHeight: 21,
-    marginBottom: 26,
-    marginTop: 10,
-  },
-  form: {
-    gap: 12,
-  },
-  strengthRow: {
-    flexDirection: 'row',
-    gap: 4,
-    marginTop: 12,
-  },
-  strengthOn: {
-    backgroundColor: rt.color.neonDeep,
-    borderRadius: 2,
-    flex: 1,
-    height: 3,
-  },
-  strengthOff: {
-    backgroundColor: rt.color.line,
-    borderRadius: 2,
-    flex: 1,
-    height: 3,
-  },
-  strengthText: {
-    color: rt.color.text3,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-    marginTop: 8,
-    textTransform: 'uppercase',
-  },
-  termsRow: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 22,
-  },
-  checkBox: {
-    alignItems: 'center',
-    backgroundColor: rt.color.orange,
-    borderRadius: 5,
-    height: 18,
-    justifyContent: 'center',
-    marginTop: 2,
-    width: 18,
-  },
-  termsText: {
-    color: rt.color.text2,
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  termsStrong: {
-    color: rt.color.text,
-    fontWeight: '900',
-  },
-  rootError: {
-    color: rt.color.danger,
-    fontSize: 13,
-    marginTop: 14,
-  },
-  submit: {
-    marginTop: 22,
-  },
-  footer: {
-    alignItems: 'center',
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  footerText: {
-    color: rt.color.text2,
-    fontSize: 13,
-  },
-  footerLink: {
-    color: rt.color.orange,
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  dividerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 24,
-    marginBottom: 16,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#E0E0E0',
-  },
-  dividerLabel: {
-    fontSize: 14,
-    color: '#687076',
-    marginHorizontal: 16,
-  },
-});
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: {
+      backgroundColor: colors.bg,
+      flex: 1,
+      paddingBottom: 24,
+      paddingHorizontal: 24,
+      paddingTop: 58,
+    },
+    topBar: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 26,
+    },
+    progressRow: {
+      flexDirection: 'row',
+      gap: 4,
+    },
+    progressBar: {
+      backgroundColor: colors.lineStrong,
+      borderRadius: 3,
+      height: 4,
+      width: 24,
+    },
+    progressActive: {
+      backgroundColor: rt.color.orange,
+    },
+    stepLabel: {
+      marginBottom: 8,
+    },
+    subcopy: {
+      color: colors.text2,
+      fontSize: 14,
+      lineHeight: 21,
+      marginBottom: 26,
+      marginTop: 10,
+    },
+    form: {
+      gap: 12,
+    },
+    strengthRow: {
+      flexDirection: 'row',
+      gap: 4,
+      marginTop: 12,
+    },
+    strengthOn: {
+      backgroundColor: rt.color.neonDeep,
+      borderRadius: 2,
+      flex: 1,
+      height: 3,
+    },
+    strengthOff: {
+      backgroundColor: colors.line,
+      borderRadius: 2,
+      flex: 1,
+      height: 3,
+    },
+    strengthText: {
+      color: colors.text3,
+      fontSize: 11,
+      fontWeight: '800',
+      letterSpacing: 0.4,
+      marginTop: 8,
+      textTransform: 'uppercase',
+    },
+    termsRow: {
+      alignItems: 'flex-start',
+      flexDirection: 'row',
+      gap: 10,
+      marginTop: 22,
+    },
+    checkBox: {
+      alignItems: 'center',
+      backgroundColor: rt.color.orange,
+      borderRadius: 5,
+      height: 18,
+      justifyContent: 'center',
+      marginTop: 2,
+      width: 18,
+    },
+    termsText: {
+      color: colors.text2,
+      flex: 1,
+      fontSize: 12,
+      lineHeight: 18,
+    },
+    termsStrong: {
+      color: colors.text,
+      fontWeight: '900',
+    },
+    rootError: {
+      color: rt.color.danger,
+      fontSize: 13,
+      marginTop: 14,
+    },
+    submit: {
+      marginTop: 22,
+    },
+    footer: {
+      alignItems: 'center',
+      flex: 1,
+      flexDirection: 'row',
+      justifyContent: 'center',
+    },
+    footerText: {
+      color: colors.text2,
+      fontSize: 13,
+    },
+    footerLink: {
+      color: rt.color.orange,
+      fontSize: 13,
+      fontWeight: '900',
+    },
+    dividerContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: 24,
+      marginBottom: 16,
+    },
+    dividerLine: {
+      flex: 1,
+      height: 1,
+      backgroundColor: '#E0E0E0',
+    },
+    dividerLabel: {
+      fontSize: 14,
+      color: '#687076',
+      marginHorizontal: 16,
+    },
+  });
+}

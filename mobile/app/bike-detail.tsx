@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -23,8 +23,11 @@ import {
 } from '@/components/BikeForm';
 import { PrimaryButton, rt } from '@/components/ridetogether-ui';
 import { Bike, deleteBike, getBike, updateBike } from '@/src/api/bikes';
+import { RtColors, useTheme } from '@/src/context/ThemeContext';
 
 export default function BikeDetailScreen() {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const { id } = useLocalSearchParams<{ id: string }>();
   const [bike, setBike] = useState<Bike | null>(null);
   const [loading, setLoading] = useState(true);
@@ -125,7 +128,7 @@ export default function BikeDetailScreen() {
             value={state.name}
             onChangeText={(v) => setState({ ...state, name: v })}
             placeholder="Bike name"
-            placeholderTextColor={rt.color.text3}
+            placeholderTextColor={colors.text3}
           />
 
           <BikeSpecFields state={state} onChange={setState} nameSlot={<View />} />
@@ -158,50 +161,52 @@ function bikeToFormState(b: Bike): BikeFormState {
   };
 }
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: rt.color.bg, flex: 1 },
-  loading: { alignItems: 'center', backgroundColor: rt.color.bg, flex: 1, justifyContent: 'center' },
-  content: { paddingBottom: 40 },
-  hero: { backgroundColor: rt.color.surface2, height: 280, position: 'relative' },
-  heroFallback: { alignItems: 'center', backgroundColor: rt.color.orangeSoft, justifyContent: 'center' },
-  heroOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(11,11,12,0.20)' },
-  heroNav: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    left: 16,
-    position: 'absolute',
-    right: 16,
-    top: 56,
-  },
-  circleButton: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(11,11,12,0.55)',
-    borderRadius: 999,
-    height: 40,
-    justifyContent: 'center',
-    width: 40,
-  },
-  body: { paddingBottom: 12, paddingHorizontal: 18, paddingTop: 18 },
-  nameInput: {
-    backgroundColor: 'transparent',
-    color: rt.color.text,
-    fontSize: 28,
-    fontWeight: '900',
-    marginBottom: 4,
-    paddingHorizontal: 0,
-    paddingVertical: 4,
-  },
-  deleteButton: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(229,72,77,0.08)',
-    borderColor: 'rgba(229,72,77,0.35)',
-    borderRadius: 12,
-    borderWidth: 1.5,
-    flexDirection: 'row',
-    gap: 8,
-    justifyContent: 'center',
-    marginTop: 14,
-    paddingVertical: 14,
-  },
-  deleteButtonText: { color: rt.color.danger, fontSize: 14, fontWeight: '900', letterSpacing: 0.3 },
-});
+function makeStyles(colors: RtColors) {
+  return StyleSheet.create({
+    screen: { backgroundColor: colors.bg, flex: 1 },
+    loading: { alignItems: 'center', backgroundColor: colors.bg, flex: 1, justifyContent: 'center' },
+    content: { paddingBottom: 40 },
+    hero: { backgroundColor: colors.surface2, height: 280, position: 'relative' },
+    heroFallback: { alignItems: 'center', backgroundColor: rt.color.orangeSoft, justifyContent: 'center' },
+    heroOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(11,11,12,0.20)' },
+    heroNav: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      left: 16,
+      position: 'absolute',
+      right: 16,
+      top: 56,
+    },
+    circleButton: {
+      alignItems: 'center',
+      backgroundColor: 'rgba(11,11,12,0.55)',
+      borderRadius: 999,
+      height: 40,
+      justifyContent: 'center',
+      width: 40,
+    },
+    body: { paddingBottom: 12, paddingHorizontal: 18, paddingTop: 18 },
+    nameInput: {
+      backgroundColor: 'transparent',
+      color: colors.text,
+      fontSize: 28,
+      fontWeight: '900',
+      marginBottom: 4,
+      paddingHorizontal: 0,
+      paddingVertical: 4,
+    },
+    deleteButton: {
+      alignItems: 'center',
+      backgroundColor: 'rgba(229,72,77,0.08)',
+      borderColor: 'rgba(229,72,77,0.35)',
+      borderRadius: 12,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      gap: 8,
+      justifyContent: 'center',
+      marginTop: 14,
+      paddingVertical: 14,
+    },
+    deleteButtonText: { color: rt.color.danger, fontSize: 14, fontWeight: '900', letterSpacing: 0.3 },
+  });
+}
