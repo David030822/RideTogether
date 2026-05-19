@@ -49,14 +49,41 @@ export class RidesController {
     return this.ridesService.findRideBuddy(req.user.userId, buddyId);
   }
 
+  @Get('riders/:riderId')
+  findRider(@Param('riderId') riderId: string, @Request() req: { user: { userId: string } }) {
+    return this.ridesService.findRiderProfile(req.user.userId, riderId);
+  }
+
   @Get('feedbacks/me')
   findMyFeedbacks(@Request() req: { user: { userId: string } }) {
     return this.ridesService.findMyPublicFeedbacks(req.user.userId);
   }
 
+  @Get('saved')
+  findSaved(@Request() req: { user: { userId: string } }) {
+    return this.ridesService.findSavedRides(req.user.userId);
+  }
+
+  @Get(':id/saved')
+  isSaved(@Param('id') id: string, @Request() req: { user: { userId: string } }) {
+    return this.ridesService.isRideSaved(req.user.userId, id);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.ridesService.findById(id);
+  }
+
+  @Post(':id/save')
+  @HttpCode(HttpStatus.OK)
+  saveRide(@Param('id') id: string, @Request() req: { user: { userId: string } }) {
+    return this.ridesService.saveRide(req.user.userId, id);
+  }
+
+  @Delete(':id/save')
+  @HttpCode(HttpStatus.OK)
+  unsaveRide(@Param('id') id: string, @Request() req: { user: { userId: string } }) {
+    return this.ridesService.unsaveRide(req.user.userId, id);
   }
 
   @Post(':id/join')

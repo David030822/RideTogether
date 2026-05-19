@@ -37,6 +37,7 @@ export type RideBuddyResponse = {
   ridesTogether: number;
   kmTogether: number;
   bike: RideBuddyBikeResponse | null;
+  bikes: RideBuddyBikeResponse[];
   feedbacks: RideFeedbackResponse[];
 };
 
@@ -160,12 +161,12 @@ export class RidesService {
       this.findPublicFeedbacksForHosts(buddyIds),
     ]);
 
-    const bikeByOwnerId = new Map<string, BikeDocument>();
+    const bikesByOwnerId = new Map<string, BikeDocument[]>();
     for (const bike of bikes) {
       const ownerId = bike.ownerId.toString();
-      if (!bikeByOwnerId.has(ownerId)) {
-        bikeByOwnerId.set(ownerId, bike);
-      }
+      const ownerBikes = bikesByOwnerId.get(ownerId) ?? [];
+      ownerBikes.push(bike);
+      bikesByOwnerId.set(ownerId, ownerBikes);
     }
 
     return users
@@ -173,24 +174,7 @@ export class RidesService {
         const id = user._id.toString();
         const buddyStats = stats.get(id);
         if (!buddyStats) return null;
-        const bike = bikeByOwnerId.get(id);
-        const publicProfile = user.publicProfile ?? true;
-        return {
-          id,
-          name: user.name,
-          username: user.username ?? null,
-          publicProfile,
-          age: publicProfile && (user.showAge ?? true) ? user.age : null,
-          gender: publicProfile && (user.showGender ?? true) ? user.gender : null,
-          heightCm: publicProfile && (user.showHeight ?? true) ? user.heightCm : null,
-          weightKg: publicProfile && (user.showWeight ?? true) ? user.weightKg : null,
-          ftpWatts: publicProfile && (user.showFtp ?? true) ? user.ftpWatts : null,
-          vo2Max: publicProfile && (user.showVo2Max ?? true) ? user.vo2Max : null,
-          ridesTogether: buddyStats.ridesTogether,
-          kmTogether: Math.round(buddyStats.kmTogether),
-          bike: bike ? toRideBuddyBike(bike) : null,
-          feedbacks: publicProfile ? feedbacks.get(id) ?? [] : [],
-        };
+        return toRiderProfileResponse(user, bikesByOwnerId.get(id) ?? [], buddyStats, feedbacks.get(id) ?? []);
       })
       .filter((buddy): buddy is RideBuddyResponse => buddy !== null)
       .sort((a, b) => {
@@ -212,9 +196,67 @@ export class RidesService {
     return buddy;
   }
 
+  async findRiderProfile(userId: string, riderId: string): Promise<RideBuddyResponse> {
+    if (!Types.ObjectId.isValid(riderId)) {
+      throw new NotFoundException('Rider not found');
+    }
+
+    const [user, bikes, feedbacks, stats] = await Promise.all([
+      this.userModel
+        .findById(riderId)
+        .select('name username age gender heightCm weightKg ftpWatts vo2Max publicProfile showAge showGender showHeight showWeight showFtp showVo2Max')
+        .exec(),
+      this.bikeModel.find({ ownerId: new Types.ObjectId(riderId) }).sort({ createdAt: -1 }).exec(),
+      this.findPublicFeedbacksForHosts([riderId]),
+      this.getRideBuddyStats(userId),
+    ]);
+
+    if (!user) {
+      throw new NotFoundException('Rider not found');
+    }
+
+    return toRiderProfileResponse(user, bikes, stats.get(riderId), feedbacks.get(riderId) ?? []);
+  }
+
   async findMyPublicFeedbacks(userId: string): Promise<RideFeedbackResponse[]> {
     const feedbacks = await this.findPublicFeedbacksForHosts([userId]);
     return feedbacks.get(userId) ?? [];
+  }
+
+  async findSavedRides(userId: string): Promise<RideDocument[]> {
+    const user = await this.userModel.findById(userId).select('savedRideIds').exec();
+    if (!user || !user.savedRideIds || user.savedRideIds.length === 0) return [];
+    return this.rideModel
+      .find({ _id: { $in: user.savedRideIds } })
+      .populate('creatorId', 'name email')
+      .sort({ date: 1 })
+      .exec();
+  }
+
+  async isRideSaved(userId: string, rideId: string): Promise<{ saved: boolean }> {
+    if (!Types.ObjectId.isValid(rideId)) {
+      throw new NotFoundException('Ride not found');
+    }
+    const user = await this.userModel.findOne({ _id: userId, savedRideIds: new Types.ObjectId(rideId) }).select('_id').exec();
+    return { saved: Boolean(user) };
+  }
+
+  async saveRide(userId: string, rideId: string): Promise<{ saved: true }> {
+    if (!Types.ObjectId.isValid(rideId)) {
+      throw new NotFoundException('Ride not found');
+    }
+    const ride = await this.rideModel.findById(rideId).select('_id').exec();
+    if (!ride) throw new NotFoundException('Ride not found');
+    await this.userModel.updateOne({ _id: userId }, { $addToSet: { savedRideIds: new Types.ObjectId(rideId) } }).exec();
+    return { saved: true };
+  }
+
+  async unsaveRide(userId: string, rideId: string): Promise<{ saved: false }> {
+    if (!Types.ObjectId.isValid(rideId)) {
+      throw new NotFoundException('Ride not found');
+    }
+    await this.userModel.updateOne({ _id: userId }, { $pull: { savedRideIds: new Types.ObjectId(rideId) } }).exec();
+    return { saved: false };
   }
 
   async joinRide(rideId: string, userId: string): Promise<RideDocument> {
@@ -447,6 +489,33 @@ function toRideBuddyBike(bike: BikeDocument): RideBuddyBikeResponse {
     model: bike.model,
     type: bike.type,
     image: bike.image,
+  };
+}
+
+function toRiderProfileResponse(
+  user: UserDocument,
+  bikes: BikeDocument[] = [],
+  stats?: { ridesTogether: number; kmTogether: number },
+  feedbacks: RideFeedbackResponse[] = [],
+): RideBuddyResponse {
+  const publicProfile = user.publicProfile ?? true;
+  const bikeResponses = bikes.map(toRideBuddyBike);
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    username: user.username ?? null,
+    publicProfile,
+    age: publicProfile && (user.showAge ?? true) ? user.age : null,
+    gender: publicProfile && (user.showGender ?? true) ? user.gender : null,
+    heightCm: publicProfile && (user.showHeight ?? true) ? user.heightCm : null,
+    weightKg: publicProfile && (user.showWeight ?? true) ? user.weightKg : null,
+    ftpWatts: publicProfile && (user.showFtp ?? true) ? user.ftpWatts : null,
+    vo2Max: publicProfile && (user.showVo2Max ?? true) ? user.vo2Max : null,
+    ridesTogether: stats?.ridesTogether ?? 0,
+    kmTogether: Math.round(stats?.kmTogether ?? 0),
+    bike: bikeResponses[0] ?? null,
+    bikes: bikeResponses,
+    feedbacks: publicProfile ? feedbacks : [],
   };
 }
 

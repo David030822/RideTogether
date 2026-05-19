@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Avatar, Chip, Label, StatTile, rt } from '@/components/ridetogether-ui';
-import { getRideBuddy } from '@/src/api/users';
+import { getRiderProfile } from '@/src/api/users';
 import type { RideBuddy } from '@/src/api/users';
 import { RtColors, useTheme } from '@/src/context/ThemeContext';
 
@@ -29,7 +29,7 @@ export default function BuddyProfileScreen() {
     }
 
     setLoading(true);
-    getRideBuddy(id)
+    getRiderProfile(id)
       .then(setBuddy)
       .catch(() => setBuddy(null))
       .finally(() => setLoading(false));
@@ -54,15 +54,15 @@ export default function BuddyProfileScreen() {
           <View style={styles.circleButtonGhost} />
         </View>
         <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>Buddy not found</Text>
-          <Text style={styles.emptySub}>This rider is not in your completed ride history.</Text>
+          <Text style={styles.emptyTitle}>Rider not found</Text>
+          <Text style={styles.emptySub}>This rider profile is not available.</Text>
         </View>
       </View>
     );
   }
 
   const initials = getInitials(buddy.name);
-  const bikeTitle = buddy.bike ? `${buddy.bike.brand} ${buddy.bike.model}` : 'No bike listed';
+  const bikes = buddy.bikes?.length ? buddy.bikes : buddy.bike ? [buddy.bike] : [];
   const visibleDetails = [
     buddy.gender ? { label: 'Gender', value: formatGender(buddy.gender) } : null,
     buddy.heightCm != null ? { label: 'Height', value: `${buddy.heightCm} cm` } : null,
@@ -130,21 +130,37 @@ export default function BuddyProfileScreen() {
           </>
         ) : null}
 
-        <Label style={styles.sectionLabel}>Bike</Label>
-        <View style={styles.bikeCard}>
-          {buddy.bike?.image ? (
-            <Image source={{ uri: buddy.bike.image }} style={styles.bikeThumb} contentFit="cover" />
-          ) : (
+        <Label style={styles.sectionLabel}>Bikes</Label>
+        {bikes.length > 0 ? (
+          <View style={styles.bikeList}>
+            {bikes.map((bike) => (
+              <View key={bike.id} style={styles.bikeCard}>
+                {bike.image ? (
+                  <Image source={{ uri: bike.image }} style={styles.bikeThumb} contentFit="cover" />
+                ) : (
+                  <View style={styles.bikeIcon}>
+                    <MaterialIcons name="pedal-bike" size={24} color={rt.color.orangeDeep} />
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cardTitle} numberOfLines={1}>{bike.name}</Text>
+                  <Text style={styles.cardSub} numberOfLines={1}>{bike.brand} {bike.model}</Text>
+                </View>
+                <Chip tone="orange">{bike.type.toUpperCase()}</Chip>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View style={styles.bikeCard}>
             <View style={styles.bikeIcon}>
               <MaterialIcons name="pedal-bike" size={24} color={rt.color.orangeDeep} />
             </View>
-          )}
-          <View style={{ flex: 1 }}>
-            <Text style={styles.cardTitle} numberOfLines={1}>{buddy.bike?.name ?? 'Bike not added'}</Text>
-            <Text style={styles.cardSub} numberOfLines={1}>{bikeTitle}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle} numberOfLines={1}>Bike not added</Text>
+              <Text style={styles.cardSub} numberOfLines={1}>No bike listed</Text>
+            </View>
           </View>
-          {buddy.bike ? <Chip tone="orange">{buddy.bike.type.toUpperCase()}</Chip> : null}
-        </View>
+        )}
 
         {(buddy.feedbacks?.length ?? 0) > 0 && (
           <>
@@ -305,6 +321,7 @@ function makeStyles(colors: RtColors) {
     detailValue: { color: colors.text, fontSize: 14, fontWeight: '900' },
     detailLabel: { color: colors.text3, fontSize: 9, fontWeight: '900', letterSpacing: 0.6, marginTop: 4, textTransform: 'uppercase' },
     sectionLabel: { marginBottom: 8, marginTop: 22 },
+    bikeList: { gap: 8 },
     bikeCard: {
       alignItems: 'center',
       backgroundColor: colors.surface,

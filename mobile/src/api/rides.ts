@@ -28,6 +28,24 @@ export async function getRide(id: string): Promise<Ride> {
   return data;
 }
 
+export async function getSavedRides(): Promise<Ride[]> {
+  const { data } = await apiClient.get<Ride[]>('/rides/saved');
+  return data;
+}
+
+export async function isRideSaved(id: string): Promise<boolean> {
+  const { data } = await apiClient.get<{ saved: boolean }>(`/rides/${id}/saved`);
+  return data.saved;
+}
+
+export async function saveRide(id: string): Promise<void> {
+  await apiClient.post(`/rides/${id}/save`);
+}
+
+export async function unsaveRide(id: string): Promise<void> {
+  await apiClient.delete(`/rides/${id}/save`);
+}
+
 export async function joinRide(id: string): Promise<Ride> {
   const { data } = await apiClient.post<Ride>(`/rides/${id}/join`);
   return data;

@@ -29,7 +29,7 @@ import {
   StatTile,
   rt,
 } from '@/components/ridetogether-ui';
-import { completeRide, deleteRide, getRide, joinRide, leaveRide, missRide } from '@/src/api/rides';
+import { completeRide, deleteRide, getRide, isRideSaved, joinRide, leaveRide, missRide, saveRide as saveRideApi, unsaveRide } from '@/src/api/rides';
 import { useSession } from '@/src/context/AuthContext';
 import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import type { Ride, RideUser } from '@/src/types/ride';
@@ -42,6 +42,8 @@ export default function RideDetailScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const completePanelScrollRef = useRef<ScrollView>(null);
   const [ride, setRide] = useState<Ride | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [savingRide, setSavingRide] = useState(false);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
   const [completing, setCompleting] = useState(false);
@@ -76,7 +78,13 @@ export default function RideDetailScreen() {
     useCallback(() => {
       if (!id) return;
       setLoading(true);
-      getRide(id).then(setRide).catch(() => {}).finally(() => setLoading(false));
+      Promise.all([getRide(id), isRideSaved(id)])
+        .then(([nextRide, nextSaved]) => {
+          setRide(nextRide);
+          setSaved(nextSaved);
+        })
+        .catch(() => {})
+        .finally(() => setLoading(false));
     }, [id]),
   );
 
@@ -155,6 +163,29 @@ export default function RideDetailScreen() {
     }
   }
 
+  async function handleToggleSaved() {
+    if (!id || savingRide) return;
+    const previous = saved;
+    setSavingRide(true);
+    setSaved(!previous);
+    try {
+      if (previous) {
+        await unsaveRide(id);
+      } else {
+        await saveRideApi(id);
+      }
+    } catch {
+      setSaved(previous);
+    } finally {
+      setSavingRide(false);
+    }
+  }
+
+  function openRiderProfile(riderId?: string) {
+    if (!riderId || riderId === myUserId) return;
+    router.push({ pathname: '/buddy-profile', params: { id: riderId } });
+  }
+
   async function handleJoinLeave() {
     if (!id) return;
     setJoining(true);
@@ -216,7 +247,19 @@ export default function RideDetailScreen() {
           <View style={styles.nav}>
             <IconButton icon="chevron-left" light onPress={() => router.back()} />
             <View style={styles.navActions}>
-              <IconButton icon="ios-share" light />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={saved ? 'Remove from saved rides' : 'Save ride'}
+                onPress={handleToggleSaved}
+                disabled={savingRide}
+                style={({ pressed }) => [styles.favoriteButton, pressed && { opacity: 0.75 }, savingRide && { opacity: 0.7 }]}
+              >
+                <MaterialIcons
+                  name={saved ? 'favorite' : 'favorite-border'}
+                  size={20}
+                  color={saved ? rt.color.neon : rt.color.white}
+                />
+              </Pressable>
               {isCreator && (
                 <Pressable onPress={handleDelete} style={styles.deleteButton}>
                   <MaterialIcons name="delete-outline" size={20} color={rt.color.white} />
@@ -275,13 +318,28 @@ export default function RideDetailScreen() {
           {creator && (
             <>
               <Label style={styles.sectionLabel}>Host</Label>
-              <View style={styles.hostRow}>
-                <Avatar size={48} seed={2} initials={creator.name?.slice(0, 2).toUpperCase() ?? '?'} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.hostName}>{creator.name}</Text>
-                  <Text style={styles.hostMeta}>{creator.email}</Text>
+              {creator._id === myUserId ? (
+                <View style={styles.hostRow}>
+                  <Avatar size={48} seed={2} initials={creator.name?.slice(0, 2).toUpperCase() ?? '?'} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.hostName}>{creator.name}</Text>
+                    <Text style={styles.hostMeta}>{creator.email}</Text>
+                  </View>
                 </View>
-              </View>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => openRiderProfile(creator._id)}
+                  style={({ pressed }) => [styles.hostRow, pressed && { opacity: 0.8 }]}
+                >
+                  <Avatar size={48} seed={2} initials={creator.name?.slice(0, 2).toUpperCase() ?? '?'} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.hostName}>{creator.name}</Text>
+                    <Text style={styles.hostMeta}>{creator.email}</Text>
+                  </View>
+                  <MaterialIcons name="chevron-right" size={18} color={colors.text3} />
+                </Pressable>
+              )}
             </>
           )}
 
@@ -301,10 +359,22 @@ export default function RideDetailScreen() {
           {participants.length > 0 && (
             <View style={styles.riderGrid}>
               {participants.slice(0, 6).map((p, i) => (
-                <View key={p._id} style={styles.rider}>
-                  <Avatar size={40} seed={i + 2} initials={p.name?.slice(0, 2).toUpperCase() ?? '?'} />
-                  <Text style={styles.riderName}>{p.name?.split(' ')[0] ?? '?'}</Text>
-                </View>
+                p._id === myUserId ? (
+                  <View key={p._id} style={styles.rider}>
+                    <Avatar size={40} seed={i + 2} initials={p.name?.slice(0, 2).toUpperCase() ?? '?'} />
+                    <Text style={styles.riderName}>{p.name?.split(' ')[0] ?? '?'}</Text>
+                  </View>
+                ) : (
+                  <Pressable
+                    key={p._id}
+                    accessibilityRole="button"
+                    onPress={() => openRiderProfile(p._id)}
+                    style={({ pressed }) => [styles.rider, pressed && { opacity: 0.75 }]}
+                  >
+                    <Avatar size={40} seed={i + 2} initials={p.name?.slice(0, 2).toUpperCase() ?? '?'} />
+                    <Text style={styles.riderName}>{p.name?.split(' ')[0] ?? '?'}</Text>
+                  </Pressable>
+                )
               ))}
             </View>
           )}
@@ -632,6 +702,7 @@ function makeStyles(colors: RtColors) {
     heroOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(11,11,12,0.28)' },
     nav: { flexDirection: 'row', justifyContent: 'space-between', left: 16, position: 'absolute', right: 16, top: 56 },
     navActions: { flexDirection: 'row', gap: 8 },
+    favoriteButton: { alignItems: 'center', backgroundColor: 'rgba(11,11,12,0.5)', borderRadius: 999, height: 36, justifyContent: 'center', width: 36 },
     deleteButton: { alignItems: 'center', backgroundColor: 'rgba(229,72,77,0.75)', borderRadius: 999, height: 36, justifyContent: 'center', width: 36 },
     heroText: { bottom: 18, left: 18, position: 'absolute', right: 18 },
     badges: { flexDirection: 'row', gap: 6, marginBottom: 10 },

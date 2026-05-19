@@ -7,7 +7,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 're
 import { DarkToggle } from '@/components/DarkToggle';
 import { Avatar, Chip, Label, Logo, StatTile, rt } from '@/components/ridetogether-ui';
 import { Bike, listBikes } from '@/src/api/bikes';
-import { getMyRides } from '@/src/api/rides';
+import { getMyRides, getSavedRides } from '@/src/api/rides';
 import { getMe, getMyRideFeedbacks, getRideBuddies, updateMe, UserProfile } from '@/src/api/users';
 import type { RideFeedback } from '@/src/api/users';
 import { useSession } from '@/src/context/AuthContext';
@@ -21,6 +21,7 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [bikes, setBikes] = useState<Bike[]>([]);
   const [feedbacks, setFeedbacks] = useState<RideFeedback[]>([]);
+  const [savedRideCount, setSavedRideCount] = useState(0);
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
   useFocusEffect(
@@ -39,6 +40,7 @@ export default function ProfileScreen() {
         .then((buddies) => setStats((current) => ({ ...current, buddies: buddies.length })))
         .catch(() => {});
       getMyRideFeedbacks().then(setFeedbacks).catch(() => setFeedbacks([]));
+      getSavedRides().then((rides) => setSavedRideCount(rides.length)).catch(() => setSavedRideCount(0));
     }, []),
   );
 
@@ -205,7 +207,13 @@ export default function ProfileScreen() {
             sub={publicProfile ? 'Public profile' : 'Private profile'}
             onPress={() => setPrivacyOpen(true)}
           />
-          <SettingsRow colors={colors} icon="favorite-border" title="Saved rides" sub="8 rides" />
+          <SettingsRow
+            colors={colors}
+            icon="favorite-border"
+            title="Saved rides"
+            sub={`${savedRideCount} saved`}
+            onPress={() => router.push('/saved-rides')}
+          />
           <SettingsRow colors={colors} icon="emoji-events" title="Achievements" sub="3 unlocked" badge="3 NEW" />
           <SettingsRow colors={colors} icon="logout" title="Log out" danger onPress={signOut} />
         </View>

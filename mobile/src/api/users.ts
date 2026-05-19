@@ -68,6 +68,7 @@ export type RideBuddy = {
   ridesTogether: number;
   kmTogether: number;
   bike: RideBuddyBike | null;
+  bikes: RideBuddyBike[];
   feedbacks: RideFeedback[];
 };
 
@@ -103,6 +104,11 @@ export async function getRideBuddies(): Promise<RideBuddy[]> {
 
 export async function getRideBuddy(id: string): Promise<RideBuddy> {
   const { data } = await apiClient.get<RideBuddy>(`/rides/buddies/${id}`);
+  return data;
+}
+
+export async function getRiderProfile(id: string): Promise<RideBuddy> {
+  const { data } = await apiClient.get<RideBuddy>(`/rides/riders/${id}`);
   return data;
 }
 

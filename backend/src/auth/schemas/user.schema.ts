@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document } from 'mongoose';
+import { Document, Types } from 'mongoose';
 
 export type UserDocument = User & Document;
 
@@ -73,6 +73,9 @@ export class User {
 
   @Prop({ type: Boolean, default: true })
   showVo2Max!: boolean;
+
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'Ride' }], default: [] })
+  savedRideIds!: Types.ObjectId[];
 
   // Mongoose timestamps — populated automatically when timestamps: true is set
   createdAt!: Date;
