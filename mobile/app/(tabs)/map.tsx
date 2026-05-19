@@ -18,9 +18,8 @@ import { isRideFinished } from '@/src/utils/ride';
 const { height: SCREEN_H } = Dimensions.get('window');
 const SNAP_COLLAPSED = 64;
 const SNAP_DEFAULT = 210;
-const SNAP_EXPANDED = Math.round(SCREEN_H * 0.75);
-const ROW_HEIGHT = 76;
-const HEADER_AREA = 110;
+const SNAP_EXPANDED = Math.min(Math.round(SCREEN_H * 0.68), SCREEN_H - 218);
+const EXPANDED_PAGE_SIZE = 6;
 const MAX_WORLDWIDE_MARKERS = 80;
 
 type SnapState = 'collapsed' | 'default' | 'expanded';
@@ -181,7 +180,7 @@ export default function MapScreen() {
   const pageSize = useMemo(() => {
     if (snap === 'collapsed') return 0;
     if (snap === 'default') return 2;
-    return Math.max(3, Math.floor((SNAP_EXPANDED - HEADER_AREA - 60) / ROW_HEIGHT));
+    return EXPANDED_PAGE_SIZE;
   }, [snap]);
 
   const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(filtered.length / pageSize)) : 1;
@@ -329,7 +328,12 @@ export default function MapScreen() {
           <View style={styles.floatChips}>
             {(['ROAD', 'GRAVEL', 'MTB', 'CASUAL'] as const).map((t) => (
               <Pressable key={t} onPress={() => setActiveType(activeType === t ? null : t)}>
-                <Chip tone={activeType === t ? 'ink' : undefined}>{t}</Chip>
+                <Chip
+                  tone={activeType === t ? 'ink' : undefined}
+                  textStyle={activeType === t ? undefined : styles.floatChipText}
+                >
+                  {t}
+                </Chip>
               </Pressable>
             ))}
           </View>
@@ -520,6 +524,7 @@ function makeStyles(colors: RtColors) {
     suggestionMain: { color: colors.text, fontSize: 13, fontWeight: '700' },
     suggestionSub: { color: colors.text2, fontSize: 11, marginTop: 1 },
     floatChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, left: 16, position: 'absolute', right: 16, top: 160 },
+    floatChipText: { color: rt.color.ink },
     radiusPicker: {
       backgroundColor: colors.surface,
       borderColor: colors.line,
@@ -544,9 +549,9 @@ function makeStyles(colors: RtColors) {
     sheetTitle: { color: colors.text, fontSize: 22, fontWeight: '900' },
     sheetSub: { color: colors.text2, fontSize: 13 },
     sheetLink: { color: rt.color.orange, fontSize: 12, fontWeight: '900' },
-    miniList: { gap: 10 },
+    miniList: { gap: 6 },
     miniRide: { alignItems: 'center', flexDirection: 'row', gap: 8 },
-    miniRideMain: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 12 },
+    miniRideMain: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: 10 },
     miniRideSelected: {
       backgroundColor: colors.surface2,
       borderColor: rt.color.neonDeep,
@@ -554,19 +559,19 @@ function makeStyles(colors: RtColors) {
       borderRadius: 12,
       marginHorizontal: -9.5,
       paddingHorizontal: 8,
-      paddingVertical: 6,
+      paddingVertical: 4,
     },
-    openButton: { alignItems: 'center', backgroundColor: rt.color.orangeWash, borderRadius: 999, flexDirection: 'row', gap: 2, paddingHorizontal: 10, paddingVertical: 6 },
+    openButton: { alignItems: 'center', backgroundColor: rt.color.orangeWash, borderRadius: 999, flexDirection: 'row', gap: 2, paddingHorizontal: 9, paddingVertical: 5 },
     openLabel: { color: rt.color.orange, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
     pager: { alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'center', paddingBottom: 24, paddingTop: 12 },
     pagerBtn: { alignItems: 'center', backgroundColor: colors.surface2, borderRadius: 999, height: 36, justifyContent: 'center', width: 36 },
     pagerBtnDisabled: { opacity: 0.4 },
     pagerLabel: { color: colors.text2, fontSize: 12, fontWeight: '900', minWidth: 50, textAlign: 'center' },
-    thumb: { borderRadius: 12, height: 56, overflow: 'hidden', width: 56 },
-    miniChips: { alignItems: 'center', flexDirection: 'row', gap: 6, marginBottom: 3 },
+    thumb: { borderRadius: 10, height: 48, overflow: 'hidden', width: 48 },
+    miniChips: { alignItems: 'center', flexDirection: 'row', gap: 5, marginBottom: 2 },
     tinyChip: { paddingHorizontal: 6, paddingVertical: 3 },
     liveText: { color: rt.color.neonDeep, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
-    miniTitle: { color: colors.text, fontSize: 14, fontWeight: '900' },
+    miniTitle: { color: colors.text, fontSize: 13, fontWeight: '900' },
     miniMeta: { color: colors.text2, fontSize: 11, marginTop: 2 },
     emptySheet: { color: colors.text2, fontSize: 13, paddingVertical: 12, textAlign: 'center' },
     noResults: { alignItems: 'center', backgroundColor: colors.bg, bottom: 0, justifyContent: 'center', left: 0, paddingHorizontal: 24, paddingTop: 120, position: 'absolute', right: 0, top: 0 },

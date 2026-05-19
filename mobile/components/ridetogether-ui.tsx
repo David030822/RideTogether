@@ -280,10 +280,12 @@ export function Chip({
   children,
   tone = 'line',
   style,
+  textStyle,
 }: {
   children: ReactNode;
   tone?: 'ink' | 'line' | 'orange' | 'neon';
   style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -303,6 +305,7 @@ export function Chip({
           tone === 'ink' && { color: rt.color.white },
           tone === 'orange' && { color: rt.color.orangeDeep },
           tone === 'neon' && { color: rt.color.ink },
+          textStyle,
         ]}
       >
         {children}
