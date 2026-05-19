@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -24,14 +24,24 @@ const loginSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters'),
 });
 type LoginForm = z.infer<typeof loginSchema>;
+type ResetStep = 'hidden' | 'email' | 'code' | 'password' | 'done';
 
 export default function LoginScreen() {
   const [isLoading, setIsLoading] = useState(false);
+  const [resetStep, setResetStep] = useState<ResetStep>('hidden');
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState('');
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetInfo, setResetInfo] = useState<string | null>(null);
   const { signIn } = useSession();
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const {
     control,
+    getValues,
     handleSubmit,
     setError,
     formState: { errors },
@@ -64,11 +74,96 @@ export default function LoginScreen() {
     });
   };
 
+  const startPasswordReset = () => {
+    const email = getValues('email').trim().toLowerCase();
+    setResetEmail(email);
+    setResetCode('');
+    setResetPassword('');
+    setResetPasswordConfirm('');
+    setResetError(null);
+    setResetInfo(null);
+
+    if (z.string().email().safeParse(email).success) {
+      setResetStep('email');
+      requestPasswordReset(email);
+    } else {
+      setResetStep('email');
+    }
+  };
+
+  const requestPasswordReset = async (emailArg = resetEmail) => {
+    const email = emailArg.trim().toLowerCase();
+    if (!z.string().email().safeParse(email).success) {
+      setResetError('Enter the email for your account.');
+      setResetStep('email');
+      return;
+    }
+
+    setResetLoading(true);
+    setResetError(null);
+    try {
+      await apiClient.post('/auth/password-reset/request', { email });
+      setResetEmail(email);
+      setResetStep('code');
+      setResetInfo('Check Mailpit for your 6-digit reset code.');
+    } catch {
+      setResetError('Could not send reset code. Check Mailpit and try again.');
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const verifyPasswordResetCode = async () => {
+    if (!/^\d{6}$/.test(resetCode.trim())) {
+      setResetError('Enter the 6-digit code.');
+      return;
+    }
+
+    setResetLoading(true);
+    setResetError(null);
+    try {
+      await apiClient.post('/auth/password-reset/verify', { email: resetEmail, code: resetCode.trim() });
+      setResetStep('password');
+      setResetInfo('Code verified. Choose a new password.');
+    } catch {
+      setResetError('Invalid or expired code.');
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const resetPasswordWithCode = async () => {
+    if (resetPassword.length < 8) {
+      setResetError('Password must be at least 8 characters.');
+      return;
+    }
+    if (resetPassword !== resetPasswordConfirm) {
+      setResetError('Passwords do not match.');
+      return;
+    }
+
+    setResetLoading(true);
+    setResetError(null);
+    try {
+      await apiClient.post('/auth/password-reset/reset', {
+        email: resetEmail,
+        code: resetCode.trim(),
+        newPassword: resetPassword,
+      });
+      setResetStep('done');
+      setResetInfo('Password updated. Sign in with your new password.');
+    } catch {
+      setResetError('Could not update password. Request a new code and try again.');
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
   return (
-    <View style={styles.screen}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.screenContent} showsVerticalScrollIndicator={false}>
       <View style={styles.topBar}>
         <IconButton icon="chevron-left" onPress={() => router.replace('/(auth)/splash')} />
-        <Logo size={16} />
+        <Logo size={16} light={dark} />
       </View>
 
       <View style={styles.header}>
@@ -124,8 +219,93 @@ export default function LoginScreen() {
           </View>
           <Text style={styles.metaText}>Remember me</Text>
         </View>
-        <Text style={styles.orangeLink}>Forgot?</Text>
+        <Pressable onPress={startPasswordReset}>
+          <Text style={styles.orangeLink}>Forgot?</Text>
+        </Pressable>
       </View>
+
+      {resetStep !== 'hidden' && (
+        <View style={styles.resetPanel}>
+          <View style={styles.resetHeader}>
+            <Text style={styles.resetTitle}>Reset password</Text>
+            <Pressable onPress={() => setResetStep('hidden')} hitSlop={8}>
+              <MaterialIcons name="close" size={18} color={colors.text3} />
+            </Pressable>
+          </View>
+
+          {resetStep === 'email' && (
+            <>
+              <Field
+                value={resetEmail}
+                onChangeText={setResetEmail}
+                icon="mail-outline"
+                placeholder="Email"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                editable={!resetLoading}
+              />
+              <PrimaryButton onPress={() => requestPasswordReset()} loading={resetLoading}>
+                Send code
+              </PrimaryButton>
+            </>
+          )}
+
+          {resetStep === 'code' && (
+            <>
+              <Text style={styles.resetCopy}>Code sent to {resetEmail}</Text>
+              <Field
+                value={resetCode}
+                onChangeText={setResetCode}
+                icon="pin"
+                placeholder="6-digit code"
+                keyboardType="number-pad"
+                maxLength={6}
+                editable={!resetLoading}
+              />
+              <PrimaryButton onPress={verifyPasswordResetCode} loading={resetLoading}>
+                Verify code
+              </PrimaryButton>
+              <Pressable onPress={() => requestPasswordReset(resetEmail)} disabled={resetLoading}>
+                <Text style={styles.resetLink}>Resend code</Text>
+              </Pressable>
+            </>
+          )}
+
+          {resetStep === 'password' && (
+            <>
+              <Field
+                value={resetPassword}
+                onChangeText={setResetPassword}
+                icon="lock-outline"
+                placeholder="New password"
+                secureTextEntry
+                editable={!resetLoading}
+              />
+              <Field
+                value={resetPasswordConfirm}
+                onChangeText={setResetPasswordConfirm}
+                icon="lock-outline"
+                placeholder="Repeat new password"
+                secureTextEntry
+                editable={!resetLoading}
+              />
+              <PrimaryButton onPress={resetPasswordWithCode} loading={resetLoading}>
+                Update password
+              </PrimaryButton>
+            </>
+          )}
+
+          {resetStep === 'done' && (
+            <PrimaryButton onPress={() => setResetStep('hidden')}>
+              Back to sign in
+            </PrimaryButton>
+          )}
+
+          {resetInfo ? <Text style={styles.resetInfo}>{resetInfo}</Text> : null}
+          {resetError ? <Text style={styles.resetError}>{resetError}</Text> : null}
+        </View>
+      )}
 
       {errors.root ? <Text style={styles.rootError}>{errors.root.message}</Text> : null}
 
@@ -154,7 +334,7 @@ export default function LoginScreen() {
           <Text style={styles.footerLink}>Create account</Text>
         </Pressable>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -163,6 +343,9 @@ function makeStyles(colors: RtColors) {
     screen: {
       backgroundColor: colors.bg,
       flex: 1,
+    },
+    screenContent: {
+      flexGrow: 1,
       paddingBottom: 24,
       paddingHorizontal: 24,
       paddingTop: 58,
@@ -217,6 +400,46 @@ function makeStyles(colors: RtColors) {
       color: rt.color.danger,
       fontSize: 13,
       marginTop: 14,
+    },
+    resetPanel: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1,
+      gap: 10,
+      marginTop: 16,
+      padding: 14,
+    },
+    resetHeader: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    resetTitle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '900',
+    },
+    resetCopy: {
+      color: colors.text2,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    resetLink: {
+      color: rt.color.orange,
+      fontSize: 12,
+      fontWeight: '900',
+      textAlign: 'center',
+    },
+    resetInfo: {
+      color: colors.text2,
+      fontSize: 12,
+      lineHeight: 17,
+    },
+    resetError: {
+      color: rt.color.danger,
+      fontSize: 12,
+      lineHeight: 17,
     },
     submit: {
       marginTop: 22,

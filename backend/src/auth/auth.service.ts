@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import * as net from 'net';
 import { OAuth2Client } from 'google-auth-library';
 import { User, UserDocument } from './schemas/user.schema';
 import { RegisterDto } from './dto/register.dto';
@@ -72,6 +73,46 @@ export class AuthService {
         email: user.email,
       }),
     };
+  }
+
+  async requestPasswordReset(rawEmail: string): Promise<{ ok: true }> {
+    const email = rawEmail.toLowerCase().trim();
+    const user = await this.userModel.findOne({ email }).exec();
+
+    if (!user || !user.passwordHash) {
+      return { ok: true };
+    }
+
+    const code = createPasswordResetCode();
+    user.passwordResetCodeHash = await bcrypt.hash(code, 12);
+    user.passwordResetExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    user.passwordResetVerifiedAt = null;
+    await user.save();
+
+    try {
+      await sendPasswordResetEmail(email, code);
+    } catch {
+      throw new BadRequestException('Could not send password reset email');
+    }
+
+    return { ok: true };
+  }
+
+  async verifyPasswordResetCode(rawEmail: string, code: string): Promise<{ ok: true }> {
+    const user = await this.findUserWithValidPasswordResetCode(rawEmail, code);
+    user.passwordResetVerifiedAt = new Date();
+    await user.save();
+    return { ok: true };
+  }
+
+  async resetPassword(rawEmail: string, code: string, newPassword: string): Promise<{ ok: true }> {
+    const user = await this.findUserWithValidPasswordResetCode(rawEmail, code);
+    user.passwordHash = await bcrypt.hash(newPassword, 12);
+    user.passwordResetCodeHash = null;
+    user.passwordResetExpiresAt = null;
+    user.passwordResetVerifiedAt = null;
+    await user.save();
+    return { ok: true };
   }
 
   async googleSignIn(idToken: string): Promise<{ token: string }> {
@@ -185,6 +226,25 @@ export class AuthService {
     await user.save();
     return { ok: true };
   }
+
+  private async findUserWithValidPasswordResetCode(rawEmail: string, code: string): Promise<UserDocument> {
+    const email = rawEmail.toLowerCase().trim();
+    const user = await this.userModel.findOne({ email }).exec();
+    if (!user || !user.passwordResetCodeHash || !user.passwordResetExpiresAt) {
+      throw new BadRequestException('Invalid or expired reset code');
+    }
+
+    if (user.passwordResetExpiresAt.getTime() < Date.now()) {
+      throw new BadRequestException('Invalid or expired reset code');
+    }
+
+    const valid = await bcrypt.compare(code, user.passwordResetCodeHash);
+    if (!valid) {
+      throw new BadRequestException('Invalid or expired reset code');
+    }
+
+    return user;
+  }
 }
 
 export type ProfileResponse = {
@@ -229,4 +289,124 @@ function isDuplicateKeyError(error: unknown): error is {
   keyValue?: Record<string, unknown>;
 } {
   return Boolean(error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 11000);
+}
+
+function createPasswordResetCode(): string {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+async function sendPasswordResetEmail(email: string, code: string): Promise<void> {
+  const host = process.env.SMTP_HOST ?? process.env.MAILPIT_SMTP_HOST ?? '127.0.0.1';
+  const port = Number(process.env.SMTP_PORT ?? process.env.MAILPIT_SMTP_PORT ?? 1025);
+  const from = process.env.SMTP_FROM ?? 'RideTogether <no-reply@ridetogether.local>';
+  const subject = 'RideTogether password reset code';
+  const body = [
+    `Your RideTogether password reset code is ${code}.`,
+    '',
+    'It expires in 15 minutes.',
+    '',
+    'If you did not request this, you can ignore this email.',
+  ].join('\n');
+
+  await sendSmtpMail({ host, port, from, to: email, subject, body });
+}
+
+async function sendSmtpMail({
+  host,
+  port,
+  from,
+  to,
+  subject,
+  body,
+}: {
+  host: string;
+  port: number;
+  from: string;
+  to: string;
+  subject: string;
+  body: string;
+}): Promise<void> {
+  const socket = net.createConnection({ host, port });
+  socket.setEncoding('utf8');
+
+  let buffer = '';
+  const readResponse = () =>
+    new Promise<string>((resolve, reject) => {
+      const onData = (chunk: string) => {
+        buffer += chunk;
+        const lines = buffer.split(/\r?\n/).filter(Boolean);
+        const last = lines[lines.length - 1];
+        if (last && /^\d{3} /.test(last)) {
+          socket.off('data', onData);
+          const response = buffer;
+          buffer = '';
+          resolve(response);
+        }
+      };
+      const onError = (error: Error) => {
+        socket.off('data', onData);
+        reject(error);
+      };
+      socket.once('error', onError);
+      socket.on('data', onData);
+    });
+
+  const command = async (value: string, ok: number[]) => {
+    socket.write(`${value}\r\n`);
+    const response = await readResponse();
+    const code = Number(response.slice(0, 3));
+    if (!ok.includes(code)) {
+      throw new Error(`SMTP command failed: ${value}`);
+    }
+  };
+
+  await new Promise<void>((resolve, reject) => {
+    socket.once('connect', resolve);
+    socket.once('error', reject);
+  });
+
+  try {
+    await readResponse();
+    await command('EHLO ridetogether.local', [250]);
+    await command(`MAIL FROM:<${extractEmailAddress(from)}>`, [250]);
+    await command(`RCPT TO:<${to}>`, [250, 251]);
+    await command('DATA', [354]);
+    socket.write(formatSmtpMessage({ from, to, subject, body }));
+    const dataResponse = await readResponse();
+    if (Number(dataResponse.slice(0, 3)) !== 250) {
+      throw new Error('SMTP DATA failed');
+    }
+    await command('QUIT', [221]);
+  } finally {
+    socket.end();
+  }
+}
+
+function formatSmtpMessage({
+  from,
+  to,
+  subject,
+  body,
+}: {
+  from: string;
+  to: string;
+  subject: string;
+  body: string;
+}): string {
+  const safeBody = body.replace(/^\./gm, '..');
+  return [
+    `From: ${from}`,
+    `To: ${to}`,
+    `Subject: ${subject}`,
+    'Content-Type: text/plain; charset=utf-8',
+    '',
+    safeBody,
+    '.',
+    '',
+  ].join('\r\n');
+}
+
+function extractEmailAddress(value: string): string {
+  const match = value.match(/<([^>]+)>/);
+  return match?.[1] ?? value;
 }

@@ -6,6 +6,9 @@ import { LoginDto } from './dto/login.dto';
 import { GoogleSignInDto } from './dto/google-signin.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
+import { VerifyPasswordResetDto } from './dto/verify-password-reset.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -26,6 +29,24 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async googleSignIn(@Body() dto: GoogleSignInDto): Promise<{ token: string }> {
     return this.authService.googleSignIn(dto.idToken);
+  }
+
+  @Post('password-reset/request')
+  @HttpCode(HttpStatus.OK)
+  async requestPasswordReset(@Body() dto: RequestPasswordResetDto): Promise<{ ok: true }> {
+    return this.authService.requestPasswordReset(dto.email);
+  }
+
+  @Post('password-reset/verify')
+  @HttpCode(HttpStatus.OK)
+  async verifyPasswordReset(@Body() dto: VerifyPasswordResetDto): Promise<{ ok: true }> {
+    return this.authService.verifyPasswordResetCode(dto.email, dto.code);
+  }
+
+  @Post('password-reset/reset')
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ ok: true }> {
+    return this.authService.resetPassword(dto.email, dto.code, dto.newPassword);
   }
 
   @UseGuards(JwtAuthGuard)

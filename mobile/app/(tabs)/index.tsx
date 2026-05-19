@@ -7,6 +7,7 @@ import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, T
 import { Avatar, Chip, Display, Label, LiveBadge, RideCard, rt } from '@/components/ridetogether-ui';
 import { autocompletePlaces, getPlaceLocation, PlaceSuggestion } from '@/src/api/places';
 import { getNearbyRides } from '@/src/api/rides';
+import { getMe, UserProfile } from '@/src/api/users';
 import { useSession } from '@/src/context/AuthContext';
 import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import type { Ride, RideUser } from '@/src/types/ride';
@@ -28,6 +29,7 @@ export default function DiscoveryScreen() {
   const [searchedPlace, setSearchedPlace] = useState<{ lat: number; lng: number; label: string } | null>(null);
   const [activeType, setActiveType] = useState<string | null>(null);
   const [radiusKm, setRadiusKm] = useState<RadiusValue>(50);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const searchInputRef = useRef<TextInput>(null);
 
   useEffect(() => {
@@ -89,6 +91,7 @@ export default function DiscoveryScreen() {
   useFocusEffect(
     useCallback(() => {
       loadRides(radiusKm);
+      getMe().then(setProfile).catch(() => {});
     }, [loadRides, radiusKm]),
   );
 
@@ -141,6 +144,8 @@ export default function DiscoveryScreen() {
 
   const displayRides = otherRides.slice(0, 10);
   const heroCount = radiusKm === 'off' ? otherRides.length : (bucketCount || otherRides.length);
+  const profileName = profile?.name ?? '';
+  const profileInitials = getInitials(profileName || profile?.email || '');
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -156,7 +161,14 @@ export default function DiscoveryScreen() {
           <Pressable style={styles.bellButton}>
             <MaterialIcons name="notifications-none" size={20} color={colors.text} />
           </Pressable>
-          <Avatar size={40} seed={1} initials="ME" />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open profile"
+            onPress={() => router.push('/(tabs)/profile')}
+            hitSlop={6}
+          >
+            <Avatar size={40} seed={0} initials={profileInitials} />
+          </Pressable>
         </View>
       </View>
 
@@ -307,6 +319,16 @@ function parseUserId(token: string): string | null {
   } catch {
     return null;
   }
+}
+
+function getInitials(value: string): string {
+  return value
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'RT';
 }
 
 function rideToCardProps(ride: Ride) {

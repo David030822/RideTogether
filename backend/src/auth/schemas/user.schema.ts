@@ -12,6 +12,15 @@ export class User {
   passwordHash!: string | null;
 
   @Prop({ type: String, default: null })
+  passwordResetCodeHash!: string | null;
+
+  @Prop({ type: Date, default: null })
+  passwordResetExpiresAt!: Date | null;
+
+  @Prop({ type: Date, default: null })
+  passwordResetVerifiedAt!: Date | null;
+
+  @Prop({ type: String, default: null })
   googleId!: string | null;
 
   @Prop({ type: String, default: null })
