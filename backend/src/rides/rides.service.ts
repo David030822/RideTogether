@@ -171,7 +171,7 @@ export class RidesService {
         return {
           id,
           name: user.name,
-          username: user.username,
+          username: user.username ?? null,
           age: user.age,
           ridesTogether: buddyStats.ridesTogether,
           kmTogether: Math.round(buddyStats.kmTogether),
@@ -376,20 +376,35 @@ export class RidesService {
       .sort({ updatedAt: -1 })
       .exec();
 
+    const fromUserIds = new Set<string>();
+    for (const ride of rides) {
+      for (const feedback of ride.feedbacks ?? []) {
+        const fromUser = getUserRefInfo(feedback.fromUserId);
+        if (fromUser.id && Types.ObjectId.isValid(fromUser.id)) {
+          fromUserIds.add(fromUser.id);
+        }
+      }
+    }
+
+    const fromUsers = fromUserIds.size
+      ? await this.userModel
+          .find({ _id: { $in: Array.from(fromUserIds).map((id) => new Types.ObjectId(id)) } })
+          .select('name')
+          .exec()
+      : [];
+    const fromNameById = new Map(fromUsers.map((user) => [user._id.toString(), user.name]));
+
     const feedbacksByHost = new Map<string, RideFeedbackResponse[]>();
     for (const ride of rides) {
       for (const feedback of ride.feedbacks ?? []) {
         const hostId = feedback.hostId.toString();
         if (!hostIds.includes(hostId)) continue;
-        const fromUser =
-          typeof feedback.fromUserId === 'object' && 'name' in feedback.fromUserId
-            ? (feedback.fromUserId as unknown as { _id: Types.ObjectId; name: string })
-            : null;
+        const fromUser = getUserRefInfo(feedback.fromUserId);
         const list = feedbacksByHost.get(hostId) ?? [];
         list.push({
-          id: `${ride._id.toString()}-${feedback.fromUserId.toString()}-${feedback.createdAt.getTime()}`,
-          fromUserId: feedback.fromUserId.toString(),
-          fromName: fromUser?.name ?? 'Ride buddy',
+          id: `${ride._id.toString()}-${fromUser.id || 'unknown'}-${feedback.createdAt.getTime()}`,
+          fromUserId: fromUser.id,
+          fromName: fromUser.name ?? fromNameById.get(fromUser.id) ?? 'Unknown rider',
           rideTitle: ride.title,
           note: feedback.note,
           effort: feedback.effort ?? null,
@@ -420,4 +435,49 @@ function toRideBuddyBike(bike: BikeDocument): RideBuddyBikeResponse {
     type: bike.type,
     image: bike.image,
   };
+}
+
+function getUserRefInfo(value: unknown): { id: string; name: string | null } {
+  if (value instanceof Types.ObjectId) {
+    return { id: value.toString(), name: null };
+  }
+
+  if (typeof value === 'string') {
+    return { id: value, name: null };
+  }
+
+  if (!value || typeof value !== 'object') {
+    return { id: '', name: null };
+  }
+
+  const ref = value as {
+    _id?: unknown;
+    id?: unknown;
+    name?: unknown;
+    toString?: () => string;
+  };
+  const id =
+    stringifyObjectId(ref._id) ??
+    (typeof ref.id === 'string' ? ref.id : null) ??
+    stringifyObjectId(ref);
+  const name = typeof ref.name === 'string' && ref.name.trim() ? ref.name.trim() : null;
+
+  return { id: id ?? '', name };
+}
+
+function stringifyObjectId(value: unknown): string | null {
+  if (value instanceof Types.ObjectId) {
+    return value.toString();
+  }
+
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  if (value && typeof value === 'object' && 'toString' in value) {
+    const stringValue = (value as { toString: () => string }).toString();
+    return stringValue && stringValue !== '[object Object]' ? stringValue : null;
+  }
+
+  return null;
 }

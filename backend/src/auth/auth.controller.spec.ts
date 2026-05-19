@@ -35,7 +35,7 @@ describe('AuthController', () => {
 
   describe('register()', () => {
     it('calls authService.register and returns { token }', async () => {
-      const dto: RegisterDto = { email: 'test@example.com', password: 'password123' };
+      const dto: RegisterDto = { email: 'test@example.com', password: 'password123', username: 'test_rider' };
       mockAuthService.register.mockResolvedValue({ token: 'jwt-token' });
 
       const result = await controller.register(dto);

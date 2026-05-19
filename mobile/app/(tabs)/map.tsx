@@ -21,6 +21,7 @@ const SNAP_DEFAULT = 210;
 const SNAP_EXPANDED = Math.round(SCREEN_H * 0.75);
 const ROW_HEIGHT = 76;
 const HEADER_AREA = 110;
+const MAX_WORLDWIDE_MARKERS = 80;
 
 type SnapState = 'collapsed' | 'default' | 'expanded';
 
@@ -60,13 +61,7 @@ export default function MapScreen() {
   const sheetHeight = useSharedValue(SNAP_DEFAULT);
   const startHeight = useSharedValue(SNAP_DEFAULT);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadRides(radiusKm);
-    }, [radiusKm, activeType, searchedPlace?.lat, searchedPlace?.lng]),
-  );
-
-  async function loadRides(radius: RadiusValue) {
+  const loadRides = useCallback(async (radius: RadiusValue) => {
     setLoading(true);
     try {
       let lat: number;
@@ -109,7 +104,13 @@ export default function MapScreen() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [activeType, searchedPlace]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadRides(radiusKm);
+    }, [loadRides, radiusKm]),
+  );
 
   const mapCenter = searchedPlace
     ? { lat: searchedPlace.lat, lng: searchedPlace.lng }
@@ -131,7 +132,16 @@ export default function MapScreen() {
     return cid === myUserId;
   };
 
-  const activeSelected = selectedRide && filtered.some((r) => r._id === selectedRide._id) ? selectedRide : null;
+  const activeSelected = selectedRide ? filtered.find((r) => r._id === selectedRide._id) ?? null : null;
+
+  const mapRides = useMemo(() => {
+    if (radiusKm !== 'off' || filtered.length <= MAX_WORLDWIDE_MARKERS) return filtered;
+    const selected = activeSelected;
+    const selectedId = selected?._id;
+    const capped = filtered.slice(0, MAX_WORLDWIDE_MARKERS);
+    if (!selected || !selectedId || capped.some((ride) => ride._id === selectedId)) return capped;
+    return [selected, ...capped.slice(0, MAX_WORLDWIDE_MARKERS - 1)];
+  }, [filtered, radiusKm, activeSelected]);
 
   function recenter() {
     mapRef.current?.animateToRegion(region, 600);
@@ -168,20 +178,15 @@ export default function MapScreen() {
 
   const sheetAnimStyle = useAnimatedStyle(() => ({ height: sheetHeight.value }));
 
-  const orderedList = useMemo(() => {
-    if (activeSelected) return [activeSelected, ...filtered.filter((r) => r._id !== activeSelected._id)];
-    return filtered;
-  }, [filtered, activeSelected]);
-
   const pageSize = useMemo(() => {
     if (snap === 'collapsed') return 0;
     if (snap === 'default') return 2;
     return Math.max(3, Math.floor((SNAP_EXPANDED - HEADER_AREA - 60) / ROW_HEIGHT));
   }, [snap]);
 
-  const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(orderedList.length / pageSize)) : 1;
+  const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(filtered.length / pageSize)) : 1;
   const currentPage = Math.min(page, totalPages - 1);
-  const visibleRides = pageSize > 0 ? orderedList.slice(currentPage * pageSize, currentPage * pageSize + pageSize) : [];
+  const visibleRides = pageSize > 0 ? filtered.slice(currentPage * pageSize, currentPage * pageSize + pageSize) : [];
 
   useEffect(() => {
     setPage(0);
@@ -227,27 +232,6 @@ export default function MapScreen() {
     Keyboard.dismiss();
   }
 
-  const lastFocusedType = useRef<string | null>(null);
-  useEffect(() => {
-    if (!activeType) {
-      lastFocusedType.current = null;
-      return;
-    }
-    if (lastFocusedType.current === activeType) return;
-    if (!mapCenter || rides.length === 0) return;
-    const matches = rides.filter((r) => !isRideFinished(r) && r.type === activeType);
-    if (matches.length === 0) return;
-    let nearest = matches[0];
-    let bestD = Infinity;
-    for (const r of matches) {
-      const [lng, lat] = r.location.coordinates;
-      const d = haversineKm(mapCenter.lat, mapCenter.lng, lat, lng);
-      if (d < bestD) { bestD = d; nearest = r; }
-    }
-    lastFocusedType.current = activeType;
-    focusRide(nearest);
-  }, [activeType, rides, mapCenter?.lat, mapCenter?.lng]);
-
   return (
     <View style={styles.screen}>
       <MapView
@@ -267,14 +251,14 @@ export default function MapScreen() {
             fillColor="rgba(255,107,53,0.08)"
           />
         )}
-        {filtered.map((ride) => {
+        {mapRides.map((ride) => {
           const [lng, lat] = ride.location.coordinates;
           const mine = isOwnRide(ride);
           return (
             <Marker
               key={ride._id}
               coordinate={{ latitude: lat, longitude: lng }}
-              onPress={() => setSelectedRide(ride)}
+              onPress={() => focusRide(ride)}
             >
               <View style={[
                 styles.pin,
@@ -465,6 +449,12 @@ export default function MapScreen() {
 
   function focusRide(ride: Ride) {
     setSelectedRide(ride);
+    if (pageSize > 0) {
+      const nextIndex = filtered.findIndex((item) => item._id === ride._id);
+      if (nextIndex >= 0) {
+        setPage(Math.floor(nextIndex / pageSize));
+      }
+    }
     const [lng, lat] = ride.location.coordinates;
     mapRef.current?.animateToRegion(
       { latitude: lat, longitude: lng, latitudeDelta: 0.08, longitudeDelta: 0.08 },

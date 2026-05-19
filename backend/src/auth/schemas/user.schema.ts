@@ -20,7 +20,7 @@ export class User {
   @Prop({ required: true, trim: true })
   name!: string;
 
-  @Prop({ type: String, default: null, unique: true, sparse: true, trim: true, lowercase: true })
+  @Prop({ type: String, unique: true, sparse: true, trim: true, lowercase: true })
   username!: string | null;
 
   @Prop({ type: Number, default: null })

@@ -52,9 +52,13 @@ describe('AuthService', () => {
       const result = await service.register({
         email: 'test@example.com',
         password: 'password123',
+        username: 'test_rider',
       });
 
       expect(result.token).toBe('mock.jwt.token');
+      expect(mockUserModel.create).toHaveBeenCalledWith(
+        expect.objectContaining({ username: 'test_rider' }),
+      );
     });
 
     it('throws ConflictException for duplicate email', async () => {
@@ -63,7 +67,21 @@ describe('AuthService', () => {
       });
 
       await expect(
-        service.register({ email: 'test@example.com', password: 'password123' }),
+        service.register({ email: 'test@example.com', password: 'password123', username: 'test_rider' }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('throws ConflictException for duplicate username', async () => {
+      mockUserModel.findOne
+        .mockReturnValueOnce({
+          exec: jest.fn().mockResolvedValue(null),
+        })
+        .mockReturnValueOnce({
+          exec: jest.fn().mockResolvedValue({ username: 'test_rider' }),
+        });
+
+      await expect(
+        service.register({ email: 'test@example.com', password: 'password123', username: 'test_rider' }),
       ).rejects.toThrow(ConflictException);
     });
 
@@ -77,7 +95,7 @@ describe('AuthService', () => {
       });
       (bcrypt.hash as jest.Mock).mockResolvedValue('hashed_password');
 
-      await service.register({ email: 'test@example.com', password: 'password123' });
+      await service.register({ email: 'test@example.com', password: 'password123', username: 'test_rider' });
 
       expect(bcrypt.hash).toHaveBeenCalledWith('password123', 12);
     });
@@ -148,6 +166,11 @@ describe('AuthService', () => {
         _id: { toString: () => 'abc123' },
         email: 'test@example.com',
         name: 'testuser',
+        username: null,
+        age: null,
+        gender: null,
+        heightCm: null,
+        weightKg: null,
         createdAt: new Date('2026-01-01'),
       };
       mockUserModel.findById.mockReturnValue({
@@ -160,6 +183,11 @@ describe('AuthService', () => {
         id: 'abc123',
         email: 'test@example.com',
         name: 'testuser',
+        username: null,
+        age: null,
+        gender: null,
+        heightCm: null,
+        weightKg: null,
         createdAt: mockUser.createdAt,
       });
       // Verify sensitive fields are not returned

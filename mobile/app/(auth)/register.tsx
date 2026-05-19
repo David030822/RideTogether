@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -20,6 +20,13 @@ import {
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Enter your name'),
+  username: z
+    .string()
+    .trim()
+    .min(3, 'Username must be at least 3 characters')
+    .max(24, 'Username must be 24 characters or less')
+    .regex(/^[a-zA-Z0-9_.]+$/, 'Use letters, numbers, underscore, or dot only')
+    .transform((value) => value.toLowerCase()),
   email: z.string().email('Enter a valid email address'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
 });
@@ -28,7 +35,7 @@ type RegisterForm = z.infer<typeof registerSchema>;
 export default function RegisterScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const { signIn } = useSession();
-  const { colors, dark } = useTheme();
+  const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const {
     control,
@@ -37,7 +44,7 @@ export default function RegisterScreen() {
     formState: { errors },
   } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { name: '', email: '', password: '' },
+    defaultValues: { name: '', username: '', email: '', password: '' },
   });
 
   const onSubmit = async (data: RegisterForm) => {
@@ -48,8 +55,14 @@ export default function RegisterScreen() {
       router.replace('/(tabs)');
     } catch (err: any) {
       const status = err?.response?.status;
+      const message = err?.response?.data?.message;
+      const responseMessage = Array.isArray(message) ? message.join(' ') : String(message ?? '');
       if (status === 409) {
-        setError('email', { message: 'Email already registered' });
+        if (responseMessage.toLowerCase().includes('username')) {
+          setError('username', { message: 'Username already in use' });
+        } else {
+          setError('email', { message: 'Email already registered' });
+        }
       } else {
         setError('root', { message: 'Something went wrong. Please try again.' });
       }
@@ -65,7 +78,7 @@ export default function RegisterScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.screenContent} showsVerticalScrollIndicator={false}>
       <View style={styles.topBar}>
         <IconButton icon="chevron-left" onPress={() => router.back()} />
         <View style={styles.progressRow}>
@@ -96,6 +109,24 @@ export default function RegisterScreen() {
               autoCapitalize="words"
               editable={!isLoading}
               error={errors.name?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="username"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <Field
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              icon="alternate-email"
+              placeholder="Username"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!isLoading}
+              error={errors.username?.message}
             />
           )}
         />
@@ -177,7 +208,7 @@ export default function RegisterScreen() {
           <Text style={styles.footerLink}>Sign in</Text>
         </Pressable>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -186,6 +217,9 @@ function makeStyles(colors: RtColors) {
     screen: {
       backgroundColor: colors.bg,
       flex: 1,
+    },
+    screenContent: {
+      flexGrow: 1,
       paddingBottom: 24,
       paddingHorizontal: 24,
       paddingTop: 58,

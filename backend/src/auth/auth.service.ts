@@ -18,19 +18,34 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto): Promise<{ token: string }> {
-    const existing = await this.userModel.findOne({ email: dto.email }).exec();
-    if (existing) {
+    const email = dto.email.toLowerCase().trim();
+    const username = dto.username.toLowerCase().trim();
+
+    const existingEmail = await this.userModel.findOne({ email }).exec();
+    if (existingEmail) {
       throw new ConflictException('Email already registered');
     }
 
+    const existingUsername = await this.userModel.findOne({ username }).exec();
+    if (existingUsername) {
+      throw new ConflictException('Username already in use');
+    }
+
     const passwordHash = await bcrypt.hash(dto.password, 12);
-    const user = await this.userModel.create({
-      email: dto.email,
-      passwordHash,
-      name: dto.name ?? dto.email.split('@')[0],
-      googleId: null,
-      appleId: null,
-    });
+    let user: UserDocument;
+    try {
+      user = await this.userModel.create({
+        email,
+        passwordHash,
+        name: dto.name ?? email.split('@')[0],
+        username,
+        googleId: null,
+        appleId: null,
+      });
+    } catch (error) {
+      throwDuplicateUserConflict(error);
+      throw error;
+    }
 
     return {
       token: this.jwtService.sign({
@@ -189,11 +204,29 @@ function toProfile(user: UserDocument): ProfileResponse {
     id: user._id.toString(),
     email: user.email,
     name: user.name,
-    username: user.username,
+    username: user.username ?? null,
     age: user.age,
     gender: user.gender,
     heightCm: user.heightCm,
     weightKg: user.weightKg,
     createdAt: user.createdAt,
   };
+}
+
+function throwDuplicateUserConflict(error: unknown): void {
+  if (!isDuplicateKeyError(error)) return;
+  if (error.keyPattern?.username || error.keyValue?.username) {
+    throw new ConflictException('Username already in use');
+  }
+  if (error.keyPattern?.email || error.keyValue?.email) {
+    throw new ConflictException('Email already registered');
+  }
+}
+
+function isDuplicateKeyError(error: unknown): error is {
+  code: number;
+  keyPattern?: Record<string, unknown>;
+  keyValue?: Record<string, unknown>;
+} {
+  return Boolean(error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 11000);
 }

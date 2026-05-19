@@ -28,7 +28,7 @@ type LoginForm = z.infer<typeof loginSchema>;
 export default function LoginScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const { signIn } = useSession();
-  const { colors, dark } = useTheme();
+  const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const {
     control,
@@ -129,7 +129,7 @@ export default function LoginScreen() {
 
       {errors.root ? <Text style={styles.rootError}>{errors.root.message}</Text> : null}
 
-      <PrimaryButton onPress={handleSubmit(onSubmit)} loading={isLoading}>
+      <PrimaryButton onPress={handleSubmit(onSubmit)} loading={isLoading} style={styles.submit}>
         Sign in
       </PrimaryButton>
 
@@ -217,6 +217,9 @@ function makeStyles(colors: RtColors) {
       color: rt.color.danger,
       fontSize: 13,
       marginTop: 14,
+    },
+    submit: {
+      marginTop: 22,
     },
     dividerRow: {
       alignItems: 'center',

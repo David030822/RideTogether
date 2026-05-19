@@ -11,6 +11,7 @@ describe('Auth (e2e)', () => {
   let token: string;
 
   const testEmail = `e2e-test-${Date.now()}@example.com`;
+  const testUsername = `e2e_test_${Date.now()}`;
   const testPassword = 'TestPassword123';
 
   beforeAll(async () => {
@@ -39,11 +40,11 @@ describe('Auth (e2e)', () => {
     await app.close();
   });
 
-  // SC-1: POST /auth/register with valid email and password creates user and returns JWT
-  it('POST /auth/register with valid email and password creates user and returns JWT', async () => {
+  // SC-1: POST /auth/register with valid email, username, and password creates user and returns JWT
+  it('POST /auth/register with valid email, username, and password creates user and returns JWT', async () => {
     const res = await request(app.getHttpServer())
       .post('/auth/register')
-      .send({ email: testEmail, password: testPassword })
+      .send({ email: testEmail, username: testUsername, password: testPassword })
       .expect(201);
 
     expect(res.body).toHaveProperty('token');
@@ -56,7 +57,15 @@ describe('Auth (e2e)', () => {
   it('POST /auth/register with duplicate email returns 409', async () => {
     await request(app.getHttpServer())
       .post('/auth/register')
-      .send({ email: testEmail, password: testPassword })
+      .send({ email: testEmail, username: `${testUsername}_again`, password: testPassword })
+      .expect(409);
+  });
+
+  // SC-2b: POST /auth/register with duplicate username returns 409
+  it('POST /auth/register with duplicate username returns 409', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({ email: `other-${testEmail}`, username: testUsername, password: testPassword })
       .expect(409);
   });
 
@@ -110,7 +119,7 @@ describe('Auth (e2e)', () => {
   it('POST /auth/register with invalid email returns 400', async () => {
     await request(app.getHttpServer())
       .post('/auth/register')
-      .send({ email: 'not-an-email', password: testPassword })
+      .send({ email: 'not-an-email', username: 'valid_user', password: testPassword })
       .expect(400);
   });
 
@@ -118,7 +127,15 @@ describe('Auth (e2e)', () => {
   it('POST /auth/register with short password returns 400', async () => {
     await request(app.getHttpServer())
       .post('/auth/register')
-      .send({ email: 'valid@test.com', password: '123' })
+      .send({ email: 'valid@test.com', username: 'valid_user', password: '123' })
+      .expect(400);
+  });
+
+  // Validation: POST /auth/register with invalid username returns 400
+  it('POST /auth/register with invalid username returns 400', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({ email: 'valid-user@test.com', username: 'no spaces', password: testPassword })
       .expect(400);
   });
 
