@@ -4,6 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { DateFilterChips } from '@/components/DateFilterChips';
 import { Avatar, Chip, Display, Label, LiveBadge, RideCard, rt } from '@/components/ridetogether-ui';
 import { autocompletePlaces, getPlaceLocation, PlaceSuggestion } from '@/src/api/places';
 import { getNearbyRides } from '@/src/api/rides';
@@ -11,6 +12,13 @@ import { getMe, UserProfile } from '@/src/api/users';
 import { useSession } from '@/src/context/AuthContext';
 import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import type { Ride, RideUser } from '@/src/types/ride';
+import {
+  dateFilterHeroLabel,
+  dateFilterRange,
+  defaultCustomDate,
+  rideMatchesDateFilter,
+} from '@/src/utils/dateFilters';
+import type { DateFilterKey } from '@/src/utils/dateFilters';
 
 type RadiusValue = number | 'off';
 
@@ -29,6 +37,8 @@ export default function DiscoveryScreen() {
   const [searchedPlace, setSearchedPlace] = useState<{ lat: number; lng: number; label: string } | null>(null);
   const [activeType, setActiveType] = useState<string | null>(null);
   const [radiusKm, setRadiusKm] = useState<RadiusValue>(50);
+  const [dateFilter, setDateFilter] = useState<DateFilterKey>('today');
+  const [customDate, setCustomDate] = useState<string>(() => defaultCustomDate());
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const searchInputRef = useRef<TextInput>(null);
 
@@ -78,7 +88,11 @@ export default function DiscoveryScreen() {
         lat,
         lng,
         radius === 'off' ? null : radius,
-        { ...(activeType ? { type: activeType } : {}), ...(radius === 'off' ? { all: true } : {}) },
+        {
+          ...dateFilterRange(dateFilter, customDate),
+          ...(activeType ? { type: activeType } : {}),
+          ...(radius === 'off' ? { all: true } : {}),
+        },
       );
       setRides(data);
     } catch {
@@ -86,7 +100,7 @@ export default function DiscoveryScreen() {
     } finally {
       setLoading(false);
     }
-  }, [activeType, searchedPlace]);
+  }, [activeType, customDate, dateFilter, searchedPlace]);
 
   useFocusEffect(
     useCallback(() => {
@@ -117,6 +131,11 @@ export default function DiscoveryScreen() {
     Keyboard.dismiss();
   }
 
+  function updateDateFilter(next: DateFilterKey, nextCustomDate?: string) {
+    setDateFilter(next);
+    if (nextCustomDate) setCustomDate(nextCustomDate);
+  }
+
   const today = new Date();
   const dateLabel = today.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase();
 
@@ -126,6 +145,7 @@ export default function DiscoveryScreen() {
   const filtered = rides.filter((r) => {
     if (new Date(r.date) < cutoff) return false;
     if (activeType && r.type !== activeType) return false;
+    if (!rideMatchesDateFilter(r, dateFilter, customDate, today)) return false;
     return true;
   });
 
@@ -138,12 +158,11 @@ export default function DiscoveryScreen() {
   ).slice().sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
   const closest = otherRides[0];
-  const bucket = closest ? rideBucket(new Date(closest.date), today) : null;
-  const bucketCount = bucket ? otherRides.filter((r) => rideBucket(new Date(r.date), today) === bucket).length : 0;
   const todayCount = otherRides.filter((r) => rideBucket(new Date(r.date), today) === 'today').length;
 
   const displayRides = otherRides.slice(0, 10);
-  const heroCount = radiusKm === 'off' ? otherRides.length : (bucketCount || otherRides.length);
+  const heroCount = otherRides.length;
+  const heroTimeLabel = dateFilterHeroLabel(dateFilter, customDate);
   const profileName = profile?.name ?? '';
   const profileInitials = getInitials(profileName || profile?.email || '');
 
@@ -185,6 +204,13 @@ export default function DiscoveryScreen() {
         </View>
       </View>
 
+      <DateFilterChips
+        value={dateFilter}
+        customDate={customDate}
+        onChange={updateDateFilter}
+        style={styles.dateFilters}
+      />
+
       <View style={styles.hero}>
         <View style={styles.heroStripes}>
           {Array.from({ length: 9 }).map((_, i) => <View key={i} style={styles.heroStripe} />)}
@@ -197,7 +223,7 @@ export default function DiscoveryScreen() {
             <View style={styles.heroTitle}>
               <Display light>{heroCount} ride{heroCount === 1 ? '' : 's'}</Display>
               <Display light style={styles.heroMuted}>{radiusKm === 'off' ? 'worldwide' : 'near you'}</Display>
-              <Display style={styles.heroOrange}>{bucketLabel(bucket)}.</Display>
+              <Display style={styles.heroOrange}>{heroTimeLabel}.</Display>
             </View>
             {closest && (
               <View style={styles.heroFooter}>
@@ -209,7 +235,14 @@ export default function DiscoveryScreen() {
                 </Text>
                 <Pressable
                   style={styles.heroButton}
-                  onPress={() => router.push({ pathname: '/(tabs)/map', params: { radiusKm: String(radiusKm) } })}
+                  onPress={() => router.push({
+                    pathname: '/(tabs)/map',
+                    params: {
+                      radiusKm: String(radiusKm),
+                      dateFilter,
+                      customDate,
+                    },
+                  })}
                 >
                   <Text style={styles.heroButtonText}>See all</Text>
                 </Pressable>
@@ -388,16 +421,6 @@ function rideBucket(rideDate: Date, now: Date): Bucket {
   return 'overWeek';
 }
 
-function bucketLabel(bucket: Bucket | null): string {
-  switch (bucket) {
-    case 'today': return 'today';
-    case 'tomorrow': return 'tomorrow';
-    case 'thisWeek': return 'this week';
-    case 'overWeek': return 'in over a week';
-    default: return 'soon';
-  }
-}
-
 function makeStyles(colors: RtColors) {
   return StyleSheet.create({
     screen: { backgroundColor: colors.bg, flex: 1 },
@@ -520,6 +543,7 @@ function makeStyles(colors: RtColors) {
     radiusRow: { alignItems: 'center', flexDirection: 'row', gap: 10, marginBottom: 10 },
     radiusLabel: { color: colors.text3, fontSize: 11, fontWeight: '900', letterSpacing: 0.7 },
     radiusChips: { flex: 1, flexDirection: 'row', gap: 6 },
+    dateFilters: { marginBottom: 14 },
     radiusChip: {
       backgroundColor: colors.surface,
       borderColor: colors.line,

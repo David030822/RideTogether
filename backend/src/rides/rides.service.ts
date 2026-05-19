@@ -81,7 +81,13 @@ export class RidesService {
   async findNearby(query: NearbyQueryDto): Promise<RideDocument[]> {
     const filter: Record<string, unknown> = {};
 
-    if (query.date) {
+    if (query.startDate || query.endDate) {
+      const start = query.startDate ? new Date(query.startDate) : new Date();
+      start.setHours(0, 0, 0, 0);
+      const end = query.endDate ? new Date(query.endDate) : new Date(query.startDate ?? query.endDate!);
+      end.setHours(23, 59, 59, 999);
+      filter['date'] = { $gte: start, $lte: end };
+    } else if (query.date) {
       const start = new Date(query.date);
       start.setHours(0, 0, 0, 0);
       const end = new Date(query.date);

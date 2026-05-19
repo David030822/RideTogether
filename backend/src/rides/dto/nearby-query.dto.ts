@@ -22,6 +22,14 @@ export class NearbyQueryDto {
   date?: string;
 
   @IsOptional()
+  @IsString()
+  startDate?: string;
+
+  @IsOptional()
+  @IsString()
+  endDate?: string;
+
+  @IsOptional()
   @IsEnum(['ROAD', 'GRAVEL', 'MTB', 'CASUAL'])
   type?: string;
 

@@ -7,18 +7,27 @@ import { ActivityIndicator, Dimensions, Keyboard, Pressable, StyleSheet, Text, T
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import MapView, { Circle, Marker, PROVIDER_DEFAULT, Region } from 'react-native-maps';
+import { DateFilterChips } from '@/components/DateFilterChips';
 import { Chip, PhotoBlock, rt } from '@/components/ridetogether-ui';
 import { autocompletePlaces, getPlaceLocation, PlaceSuggestion } from '@/src/api/places';
 import { getNearbyRides } from '@/src/api/rides';
 import { useSession } from '@/src/context/AuthContext';
 import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import type { Ride, RideUser } from '@/src/types/ride';
+import {
+  dateFilterRange,
+  defaultCustomDate,
+  parseCustomDate,
+  parseDateFilter,
+  rideMatchesDateFilter,
+} from '@/src/utils/dateFilters';
+import type { DateFilterKey } from '@/src/utils/dateFilters';
 import { isRideFinished } from '@/src/utils/ride';
 
 const { height: SCREEN_H } = Dimensions.get('window');
 const SNAP_COLLAPSED = 64;
 const SNAP_DEFAULT = 210;
-const SNAP_EXPANDED = Math.min(Math.round(SCREEN_H * 0.68), SCREEN_H - 218);
+const SNAP_EXPANDED = Math.min(Math.round(SCREEN_H * 0.62), SCREEN_H - 250);
 const EXPANDED_PAGE_SIZE = 6;
 const MAX_WORLDWIDE_MARKERS = 80;
 
@@ -36,8 +45,10 @@ const RADIUS_OPTIONS = [10, 25, 50, 100, 'off'] as const;
 type RadiusValue = number | 'off';
 
 export default function MapScreen() {
-  const params = useLocalSearchParams<{ radiusKm?: string }>();
+  const params = useLocalSearchParams<{ radiusKm?: string; dateFilter?: string; customDate?: string }>();
   const initialRadius = parseRadius(params.radiusKm);
+  const initialDateFilter = parseDateFilter(params.dateFilter);
+  const initialCustomDate = parseCustomDate(params.customDate) ?? defaultCustomDate();
   const { token } = useSession();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -48,6 +59,8 @@ export default function MapScreen() {
   const [activeType, setActiveType] = useState<string | null>(null);
   const [selectedRide, setSelectedRide] = useState<Ride | null>(null);
   const [radiusKm, setRadiusKm] = useState<RadiusValue>(initialRadius);
+  const [dateFilter, setDateFilter] = useState<DateFilterKey>(initialDateFilter);
+  const [customDate, setCustomDate] = useState<string>(initialCustomDate);
   const [userLoc, setUserLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [searchedPlace, setSearchedPlace] = useState<{ lat: number; lng: number; label: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -95,7 +108,11 @@ export default function MapScreen() {
         lat,
         lng,
         radius === 'off' ? null : radius,
-        { ...(activeType ? { type: activeType } : {}), ...(radius === 'off' ? { all: true } : {}) },
+        {
+          ...dateFilterRange(dateFilter, customDate),
+          ...(activeType ? { type: activeType } : {}),
+          ...(radius === 'off' ? { all: true } : {}),
+        },
       );
       setRides(data);
     } catch {
@@ -103,7 +120,7 @@ export default function MapScreen() {
     } finally {
       setLoading(false);
     }
-  }, [activeType, searchedPlace]);
+  }, [activeType, customDate, dateFilter, searchedPlace]);
 
   useFocusEffect(
     useCallback(() => {
@@ -118,6 +135,7 @@ export default function MapScreen() {
   const filtered = rides.filter((r) => {
     if (isRideFinished(r)) return false;
     if (activeType && r.type !== activeType) return false;
+    if (!rideMatchesDateFilter(r, dateFilter, customDate)) return false;
     if (mapCenter && radiusKm !== 'off') {
       const [lng, lat] = r.location.coordinates;
       if (haversineKm(mapCenter.lat, mapCenter.lng, lat, lng) > radiusKm) return false;
@@ -189,7 +207,12 @@ export default function MapScreen() {
 
   useEffect(() => {
     setPage(0);
-  }, [activeType, radiusKm, rides.length]);
+  }, [activeType, dateFilter, customDate, radiusKm, rides.length]);
+
+  function updateDateFilter(next: DateFilterKey, nextCustomDate?: string) {
+    setDateFilter(next);
+    if (nextCustomDate) setCustomDate(nextCustomDate);
+  }
 
   useEffect(() => {
     if (searchQuery.trim().length < 3) {
@@ -337,6 +360,14 @@ export default function MapScreen() {
               </Pressable>
             ))}
           </View>
+
+          <DateFilterChips
+            value={dateFilter}
+            customDate={customDate}
+            onChange={updateDateFilter}
+            style={styles.dateFilters}
+            inactiveTextStyle={styles.floatChipText}
+          />
         </>
       )}
 
@@ -525,6 +556,7 @@ function makeStyles(colors: RtColors) {
     suggestionSub: { color: colors.text2, fontSize: 11, marginTop: 1 },
     floatChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, left: 16, position: 'absolute', right: 16, top: 160 },
     floatChipText: { color: rt.color.ink },
+    dateFilters: { left: 16, position: 'absolute', right: 16, top: 202 },
     radiusPicker: {
       backgroundColor: colors.surface,
       borderColor: colors.line,
