@@ -3,12 +3,12 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { DarkToggle } from '@/components/DarkToggle';
 import { Avatar, Chip, Label, Logo, StatTile, rt } from '@/components/ridetogether-ui';
 import { Bike, listBikes } from '@/src/api/bikes';
 import { getMyRides } from '@/src/api/rides';
-import { getMe, getMyRideFeedbacks, getRideBuddies, UserProfile } from '@/src/api/users';
+import { getMe, getMyRideFeedbacks, getRideBuddies, updateMe, UserProfile } from '@/src/api/users';
 import type { RideFeedback } from '@/src/api/users';
 import { useSession } from '@/src/context/AuthContext';
 import { RtColors, useTheme } from '@/src/context/ThemeContext';
@@ -21,6 +21,7 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [bikes, setBikes] = useState<Bike[]>([]);
   const [feedbacks, setFeedbacks] = useState<RideFeedback[]>([]);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -44,6 +45,8 @@ export default function ProfileScreen() {
   const email = profile?.email ?? '';
   const name = profile?.name ?? '';
   const displayHandle = profile?.username ? `@${profile.username}` : name || email.split('@')[0] || '';
+  const notificationsEnabled = profile?.notificationsEnabled ?? true;
+  const publicProfile = profile?.publicProfile ?? true;
 
   const initials = name
     .split(' ')
@@ -51,6 +54,18 @@ export default function ProfileScreen() {
     .join('')
     .slice(0, 2)
     .toUpperCase() || 'RT';
+
+  async function updateProfileSetting(patch: Partial<UserProfile>) {
+    if (!profile) return;
+    const previous = profile;
+    setProfile({ ...profile, ...patch });
+    try {
+      const updated = await updateMe(patch);
+      setProfile(updated);
+    } catch {
+      setProfile(previous);
+    }
+  }
 
   return (
     <ScrollView style={styles.screen} showsVerticalScrollIndicator={false}>
@@ -103,6 +118,23 @@ export default function ProfileScreen() {
             </View>
           </Pressable>
         </View>
+
+        {(profile?.ftpWatts != null || profile?.vo2Max != null) && (
+          <View style={styles.performanceRow}>
+            {profile.ftpWatts != null ? (
+              <View style={styles.performanceTile}>
+                <Text style={styles.performanceValue}>{profile.ftpWatts}</Text>
+                <Text style={styles.performanceLabel}>FTP watts</Text>
+              </View>
+            ) : null}
+            {profile.vo2Max != null ? (
+              <View style={styles.performanceTile}>
+                <Text style={styles.performanceValue}>{profile.vo2Max}</Text>
+                <Text style={styles.performanceLabel}>VO2 max</Text>
+              </View>
+            ) : null}
+          </View>
+        )}
 
         <Label style={styles.sectionLabel}>My bikes</Label>
         <Pressable
@@ -158,8 +190,21 @@ export default function ProfileScreen() {
 
         <Label style={styles.sectionLabel}>Settings</Label>
         <View style={styles.settingsList}>
-          <SettingsRow colors={colors} icon="notifications-none" title="Notifications" sub="Ride reminders, messages" toggle />
-          <SettingsRow colors={colors} icon="lock-outline" title="Privacy and visibility" sub="Public profile" />
+          <SettingsRow
+            colors={colors}
+            icon="notifications-none"
+            title="Notifications"
+            sub={notificationsEnabled ? 'Ride reminders, messages' : undefined}
+            switchValue={notificationsEnabled}
+            onSwitch={(value) => updateProfileSetting({ notificationsEnabled: value })}
+          />
+          <SettingsRow
+            colors={colors}
+            icon="lock-outline"
+            title="Privacy and visibility"
+            sub={publicProfile ? 'Public profile' : 'Private profile'}
+            onPress={() => setPrivacyOpen(true)}
+          />
           <SettingsRow colors={colors} icon="favorite-border" title="Saved rides" sub="8 rides" />
           <SettingsRow colors={colors} icon="emoji-events" title="Achievements" sub="3 unlocked" badge="3 NEW" />
           <SettingsRow colors={colors} icon="logout" title="Log out" danger onPress={signOut} />
@@ -170,6 +215,72 @@ export default function ProfileScreen() {
           <Text style={styles.version}>v1.0.0 / built in Berlin</Text>
         </View>
       </View>
+
+      <Modal visible={privacyOpen} transparent animationType="fade" onRequestClose={() => setPrivacyOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Privacy</Text>
+              <Pressable onPress={() => setPrivacyOpen(false)} hitSlop={8}>
+                <MaterialIcons name="close" size={20} color={colors.text3} />
+              </Pressable>
+            </View>
+            <Text style={styles.modalCopy}>
+              Public profiles can be opened by other riders and include selected profile data and public feedback.
+            </Text>
+            <View style={styles.privacyRows}>
+              <PrivacySwitch
+                colors={colors}
+                label="Public profile"
+                value={publicProfile}
+                onValueChange={(value) => updateProfileSetting({ publicProfile: value })}
+              />
+              <PrivacySwitch
+                colors={colors}
+                label="Show age"
+                value={profile?.showAge ?? true}
+                disabled={!publicProfile}
+                onValueChange={(value) => updateProfileSetting({ showAge: value })}
+              />
+              <PrivacySwitch
+                colors={colors}
+                label="Show gender"
+                value={profile?.showGender ?? true}
+                disabled={!publicProfile}
+                onValueChange={(value) => updateProfileSetting({ showGender: value })}
+              />
+              <PrivacySwitch
+                colors={colors}
+                label="Show height"
+                value={profile?.showHeight ?? true}
+                disabled={!publicProfile}
+                onValueChange={(value) => updateProfileSetting({ showHeight: value })}
+              />
+              <PrivacySwitch
+                colors={colors}
+                label="Show weight"
+                value={profile?.showWeight ?? true}
+                disabled={!publicProfile}
+                onValueChange={(value) => updateProfileSetting({ showWeight: value })}
+              />
+              <PrivacySwitch
+                colors={colors}
+                label="Show FTP"
+                value={profile?.showFtp ?? true}
+                disabled={!publicProfile}
+                onValueChange={(value) => updateProfileSetting({ showFtp: value })}
+              />
+              <PrivacySwitch
+                colors={colors}
+                label="Show VO2 max"
+                value={profile?.showVo2Max ?? true}
+                disabled={!publicProfile}
+                onValueChange={(value) => updateProfileSetting({ showVo2Max: value })}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -178,7 +289,8 @@ function SettingsRow({
   icon,
   title,
   sub,
-  toggle = false,
+  switchValue,
+  onSwitch,
   badge,
   danger = false,
   onPress,
@@ -187,15 +299,23 @@ function SettingsRow({
   icon: keyof typeof MaterialIcons.glyphMap;
   title: string;
   sub?: string;
-  toggle?: boolean;
+  switchValue?: boolean;
+  onSwitch?: (value: boolean) => void;
   badge?: string;
   danger?: boolean;
   onPress?: () => void;
   colors: RtColors;
 }) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const handlePress = () => {
+    if (onSwitch && switchValue != null) {
+      onSwitch(!switchValue);
+      return;
+    }
+    onPress?.();
+  };
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.settingsRow, pressed && { opacity: 0.75 }]}>
+    <Pressable onPress={handlePress} style={({ pressed }) => [styles.settingsRow, pressed && { opacity: 0.75 }]}>
       <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
         <MaterialIcons name={icon} size={17} color={danger ? rt.color.danger : colors.text2} />
       </View>
@@ -203,16 +323,47 @@ function SettingsRow({
         <Text style={[styles.rowTitle, danger && { color: rt.color.danger }]}>{title}</Text>
         {sub ? <Text style={styles.rowSub}>{sub}</Text> : null}
       </View>
-      {toggle ? (
-        <View style={styles.toggle}>
-          <View style={styles.toggleKnob} />
-        </View>
+      {onSwitch && switchValue != null ? (
+        <Switch
+          value={switchValue}
+          onValueChange={onSwitch}
+          trackColor={{ false: colors.lineStrong, true: rt.color.orange }}
+          thumbColor={rt.color.white}
+        />
       ) : badge ? (
         <Chip tone="neon">{badge}</Chip>
       ) : !danger ? (
         <MaterialIcons name="chevron-right" size={18} color={colors.text3} />
       ) : null}
     </Pressable>
+  );
+}
+
+function PrivacySwitch({
+  label,
+  value,
+  disabled = false,
+  onValueChange,
+  colors,
+}: {
+  label: string;
+  value: boolean;
+  disabled?: boolean;
+  onValueChange: (value: boolean) => void;
+  colors: RtColors;
+}) {
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  return (
+    <View style={[styles.privacyRow, disabled && styles.privacyRowDisabled]}>
+      <Text style={styles.privacyLabel}>{label}</Text>
+      <Switch
+        value={value}
+        disabled={disabled}
+        onValueChange={onValueChange}
+        trackColor={{ false: colors.lineStrong, true: rt.color.orange }}
+        thumbColor={rt.color.white}
+      />
+    </View>
   );
 }
 
@@ -333,6 +484,33 @@ const makeStyles = (colors: RtColors) =>
       letterSpacing: 0.7,
       textTransform: 'uppercase',
     },
+    performanceRow: {
+      flexDirection: 'row',
+      gap: 10,
+      marginTop: 10,
+    },
+    performanceTile: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 12,
+      borderWidth: 1,
+      flex: 1,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    performanceValue: {
+      color: colors.text,
+      fontSize: 20,
+      fontWeight: '900',
+    },
+    performanceLabel: {
+      color: colors.text3,
+      fontSize: 10,
+      fontWeight: '900',
+      letterSpacing: 0.6,
+      marginTop: 3,
+      textTransform: 'uppercase',
+    },
     sectionLabel: {
       marginBottom: 8,
       marginTop: 22,
@@ -436,6 +614,61 @@ const makeStyles = (colors: RtColors) =>
       right: 2,
       top: 2,
       width: 18,
+    },
+    modalBackdrop: {
+      alignItems: 'center',
+      backgroundColor: 'rgba(0,0,0,0.46)',
+      flex: 1,
+      justifyContent: 'center',
+      paddingHorizontal: 18,
+    },
+    modalCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 16,
+      borderWidth: 1,
+      padding: 18,
+      width: '100%',
+    },
+    modalHeader: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+    },
+    modalTitle: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: '900',
+    },
+    modalCopy: {
+      color: colors.text2,
+      fontSize: 13,
+      lineHeight: 19,
+      marginBottom: 12,
+    },
+    privacyRows: {
+      borderColor: colors.line,
+      borderRadius: 12,
+      borderWidth: 1,
+      overflow: 'hidden',
+    },
+    privacyRow: {
+      alignItems: 'center',
+      borderBottomColor: colors.line,
+      borderBottomWidth: 1,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+    },
+    privacyRowDisabled: {
+      opacity: 0.45,
+    },
+    privacyLabel: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '800',
     },
     footerMark: {
       alignItems: 'center',

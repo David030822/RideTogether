@@ -27,7 +27,13 @@ export type RideBuddyResponse = {
   id: string;
   name: string;
   username: string | null;
+  publicProfile: boolean;
   age: number | null;
+  gender: 'male' | 'female' | 'other' | null;
+  heightCm: number | null;
+  weightKg: number | null;
+  ftpWatts: number | null;
+  vo2Max: number | null;
   ridesTogether: number;
   kmTogether: number;
   bike: RideBuddyBikeResponse | null;
@@ -145,7 +151,7 @@ export class RidesService {
     const [users, bikes, feedbacks] = await Promise.all([
       this.userModel
         .find({ _id: { $in: objectIds } })
-        .select('name username age')
+        .select('name username age gender heightCm weightKg ftpWatts vo2Max publicProfile showAge showGender showHeight showWeight showFtp showVo2Max')
         .exec(),
       this.bikeModel
         .find({ ownerId: { $in: objectIds } })
@@ -168,15 +174,22 @@ export class RidesService {
         const buddyStats = stats.get(id);
         if (!buddyStats) return null;
         const bike = bikeByOwnerId.get(id);
+        const publicProfile = user.publicProfile ?? true;
         return {
           id,
           name: user.name,
           username: user.username ?? null,
-          age: user.age,
+          publicProfile,
+          age: publicProfile && (user.showAge ?? true) ? user.age : null,
+          gender: publicProfile && (user.showGender ?? true) ? user.gender : null,
+          heightCm: publicProfile && (user.showHeight ?? true) ? user.heightCm : null,
+          weightKg: publicProfile && (user.showWeight ?? true) ? user.weightKg : null,
+          ftpWatts: publicProfile && (user.showFtp ?? true) ? user.ftpWatts : null,
+          vo2Max: publicProfile && (user.showVo2Max ?? true) ? user.vo2Max : null,
           ridesTogether: buddyStats.ridesTogether,
           kmTogether: Math.round(buddyStats.kmTogether),
           bike: bike ? toRideBuddyBike(bike) : null,
-          feedbacks: feedbacks.get(id) ?? [],
+          feedbacks: publicProfile ? feedbacks.get(id) ?? [] : [],
         };
       })
       .filter((buddy): buddy is RideBuddyResponse => buddy !== null)

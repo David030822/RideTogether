@@ -36,6 +36,8 @@ export default function ProfileDetailScreen() {
   const [gender, setGender] = useState<Gender | null>(null);
   const [heightCm, setHeightCm] = useState('');
   const [weightKg, setWeightKg] = useState('');
+  const [ftpWatts, setFtpWatts] = useState('');
+  const [vo2Max, setVo2Max] = useState('');
 
   useEffect(() => {
     getMe()
@@ -48,6 +50,8 @@ export default function ProfileDetailScreen() {
         setGender(p.gender);
         setHeightCm(p.heightCm != null ? String(p.heightCm) : '');
         setWeightKg(p.weightKg != null ? String(p.weightKg) : '');
+        setFtpWatts(p.ftpWatts != null ? String(p.ftpWatts) : '');
+        setVo2Max(p.vo2Max != null ? String(p.vo2Max) : '');
       })
       .catch(() => Alert.alert('Error', 'Could not load profile.'))
       .finally(() => setLoading(false));
@@ -63,6 +67,8 @@ export default function ProfileDetailScreen() {
     const ageNum = age ? parseInt(age, 10) : null;
     const heightNum = heightCm ? parseInt(heightCm, 10) : null;
     const weightNum = weightKg ? parseInt(weightKg, 10) : null;
+    const ftpNum = ftpWatts ? parseInt(ftpWatts, 10) : null;
+    const vo2Num = vo2Max ? parseInt(vo2Max, 10) : null;
     if (age && (!Number.isFinite(ageNum!) || ageNum! < 10 || ageNum! > 120)) {
       Alert.alert('Invalid age', 'Enter an age between 10 and 120.');
       return;
@@ -73,6 +79,14 @@ export default function ProfileDetailScreen() {
     }
     if (weightKg && (!Number.isFinite(weightNum!) || weightNum! < 25 || weightNum! > 300)) {
       Alert.alert('Invalid weight', 'Enter weight in kg (25-300).');
+      return;
+    }
+    if (ftpWatts && (!Number.isFinite(ftpNum!) || ftpNum! < 50 || ftpNum! > 700)) {
+      Alert.alert('Invalid FTP', 'Enter FTP in watts (50-700).');
+      return;
+    }
+    if (vo2Max && (!Number.isFinite(vo2Num!) || vo2Num! < 10 || vo2Num! > 100)) {
+      Alert.alert('Invalid VO2 max', 'Enter VO2 max between 10 and 100.');
       return;
     }
 
@@ -86,6 +100,8 @@ export default function ProfileDetailScreen() {
         gender,
         heightCm: heightNum,
         weightKg: weightNum,
+        ftpWatts: ftpNum,
+        vo2Max: vo2Num,
       });
       setProfile(updated);
       router.back();
@@ -207,6 +223,33 @@ export default function ProfileDetailScreen() {
               style={styles.input}
               value={weightKg}
               onChangeText={setWeightKg}
+              placeholder="—"
+              placeholderTextColor={colors.text3}
+              keyboardType="number-pad"
+              maxLength={3}
+            />
+          </View>
+          <View style={styles.col}>
+            <Label style={styles.fieldLabel}>FTP (W)</Label>
+            <TextInput
+              style={styles.input}
+              value={ftpWatts}
+              onChangeText={setFtpWatts}
+              placeholder="—"
+              placeholderTextColor={colors.text3}
+              keyboardType="number-pad"
+              maxLength={3}
+            />
+          </View>
+        </View>
+
+        <View style={styles.row}>
+          <View style={styles.col}>
+            <Label style={styles.fieldLabel}>VO2 max</Label>
+            <TextInput
+              style={styles.input}
+              value={vo2Max}
+              onChangeText={setVo2Max}
               placeholder="—"
               placeholderTextColor={colors.text3}
               keyboardType="number-pad"

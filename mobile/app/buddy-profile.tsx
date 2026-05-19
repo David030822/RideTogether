@@ -63,6 +63,13 @@ export default function BuddyProfileScreen() {
 
   const initials = getInitials(buddy.name);
   const bikeTitle = buddy.bike ? `${buddy.bike.brand} ${buddy.bike.model}` : 'No bike listed';
+  const visibleDetails = [
+    buddy.gender ? { label: 'Gender', value: formatGender(buddy.gender) } : null,
+    buddy.heightCm != null ? { label: 'Height', value: `${buddy.heightCm} cm` } : null,
+    buddy.weightKg != null ? { label: 'Weight', value: `${buddy.weightKg} kg` } : null,
+    buddy.ftpWatts != null ? { label: 'FTP', value: `${buddy.ftpWatts} W` } : null,
+    buddy.vo2Max != null ? { label: 'VO2 max', value: String(buddy.vo2Max) } : null,
+  ].filter((item): item is { label: string; value: string } => item !== null);
 
   return (
     <ScrollView style={styles.screen} showsVerticalScrollIndicator={false}>
@@ -103,6 +110,25 @@ export default function BuddyProfileScreen() {
             <Text style={styles.ageLabel}>Age</Text>
           </View>
         </View>
+
+        {!buddy.publicProfile ? (
+          <View style={styles.privateCard}>
+            <MaterialIcons name="lock-outline" size={18} color={colors.text3} />
+            <Text style={styles.privateText}>This rider keeps profile details and feedback private.</Text>
+          </View>
+        ) : visibleDetails.length > 0 ? (
+          <>
+            <Label style={styles.sectionLabel}>Details</Label>
+            <View style={styles.detailsGrid}>
+              {visibleDetails.map((detail) => (
+                <View key={detail.label} style={styles.detailTile}>
+                  <Text style={styles.detailValue}>{detail.value}</Text>
+                  <Text style={styles.detailLabel}>{detail.label}</Text>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : null}
 
         <Label style={styles.sectionLabel}>Bike</Label>
         <View style={styles.bikeCard}>
@@ -152,6 +178,10 @@ function getInitials(name: string): string {
     .join('')
     .slice(0, 2)
     .toUpperCase() || 'RT';
+}
+
+function formatGender(gender: string): string {
+  return gender.charAt(0).toUpperCase() + gender.slice(1);
 }
 
 function makeStyles(colors: RtColors) {
@@ -250,6 +280,30 @@ function makeStyles(colors: RtColors) {
       marginTop: 5,
       textTransform: 'uppercase',
     },
+    privateCard: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1,
+      flexDirection: 'row',
+      gap: 10,
+      marginTop: 12,
+      padding: 12,
+    },
+    privateText: { color: colors.text2, flex: 1, fontSize: 12, fontWeight: '700', lineHeight: 17 },
+    detailsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    detailTile: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 12,
+      borderWidth: 1,
+      minWidth: '31%',
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+    },
+    detailValue: { color: colors.text, fontSize: 14, fontWeight: '900' },
+    detailLabel: { color: colors.text3, fontSize: 9, fontWeight: '900', letterSpacing: 0.6, marginTop: 4, textTransform: 'uppercase' },
     sectionLabel: { marginBottom: 8, marginTop: 22 },
     bikeCard: {
       alignItems: 'center',

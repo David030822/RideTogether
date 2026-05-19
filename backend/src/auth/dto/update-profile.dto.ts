@@ -1,5 +1,6 @@
 import {
   IsEmail,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -48,4 +49,48 @@ export class UpdateProfileDto {
   @Min(25)
   @Max(300)
   weightKg?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(50)
+  @Max(700)
+  ftpWatts?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(10)
+  @Max(100)
+  vo2Max?: number | null;
+
+  @IsOptional()
+  @IsBoolean()
+  notificationsEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  publicProfile?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showAge?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showGender?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showHeight?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showWeight?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showFtp?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  showVo2Max?: boolean;
 }

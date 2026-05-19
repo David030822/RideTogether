@@ -44,6 +44,36 @@ export class User {
   @Prop({ type: Number, default: null })
   weightKg!: number | null;
 
+  @Prop({ type: Number, default: null })
+  ftpWatts!: number | null;
+
+  @Prop({ type: Number, default: null })
+  vo2Max!: number | null;
+
+  @Prop({ type: Boolean, default: true })
+  notificationsEnabled!: boolean;
+
+  @Prop({ type: Boolean, default: true })
+  publicProfile!: boolean;
+
+  @Prop({ type: Boolean, default: true })
+  showAge!: boolean;
+
+  @Prop({ type: Boolean, default: true })
+  showGender!: boolean;
+
+  @Prop({ type: Boolean, default: true })
+  showHeight!: boolean;
+
+  @Prop({ type: Boolean, default: true })
+  showWeight!: boolean;
+
+  @Prop({ type: Boolean, default: true })
+  showFtp!: boolean;
+
+  @Prop({ type: Boolean, default: true })
+  showVo2Max!: boolean;
+
   // Mongoose timestamps — populated automatically when timestamps: true is set
   createdAt!: Date;
   updatedAt!: Date;

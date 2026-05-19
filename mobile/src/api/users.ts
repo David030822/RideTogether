@@ -12,6 +12,16 @@ export type UserProfile = {
   gender: Gender | null;
   heightCm: number | null;
   weightKg: number | null;
+  ftpWatts: number | null;
+  vo2Max: number | null;
+  notificationsEnabled: boolean;
+  publicProfile: boolean;
+  showAge: boolean;
+  showGender: boolean;
+  showHeight: boolean;
+  showWeight: boolean;
+  showFtp: boolean;
+  showVo2Max: boolean;
   createdAt: string;
 };
 
@@ -23,6 +33,16 @@ export type UpdateProfilePayload = Partial<{
   gender: Gender | null;
   heightCm: number | null;
   weightKg: number | null;
+  ftpWatts: number | null;
+  vo2Max: number | null;
+  notificationsEnabled: boolean;
+  publicProfile: boolean;
+  showAge: boolean;
+  showGender: boolean;
+  showHeight: boolean;
+  showWeight: boolean;
+  showFtp: boolean;
+  showVo2Max: boolean;
 }>;
 
 export type RideBuddyBike = {
@@ -38,7 +58,13 @@ export type RideBuddy = {
   id: string;
   name: string;
   username: string | null;
+  publicProfile: boolean;
   age: number | null;
+  gender: Gender | null;
+  heightCm: number | null;
+  weightKg: number | null;
+  ftpWatts: number | null;
+  vo2Max: number | null;
   ridesTogether: number;
   kmTogether: number;
   bike: RideBuddyBike | null;

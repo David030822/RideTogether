@@ -171,6 +171,16 @@ describe('AuthService', () => {
         gender: null,
         heightCm: null,
         weightKg: null,
+        ftpWatts: null,
+        vo2Max: null,
+        notificationsEnabled: true,
+        publicProfile: true,
+        showAge: true,
+        showGender: true,
+        showHeight: true,
+        showWeight: true,
+        showFtp: true,
+        showVo2Max: true,
         createdAt: new Date('2026-01-01'),
       };
       mockUserModel.findById.mockReturnValue({
@@ -188,6 +198,16 @@ describe('AuthService', () => {
         gender: null,
         heightCm: null,
         weightKg: null,
+        ftpWatts: null,
+        vo2Max: null,
+        notificationsEnabled: true,
+        publicProfile: true,
+        showAge: true,
+        showGender: true,
+        showHeight: true,
+        showWeight: true,
+        showFtp: true,
+        showVo2Max: true,
         createdAt: mockUser.createdAt,
       });
       // Verify sensitive fields are not returned

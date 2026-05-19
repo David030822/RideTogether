@@ -205,6 +205,16 @@ export class AuthService {
     if (dto.gender !== undefined) user.gender = dto.gender;
     if (dto.heightCm !== undefined) user.heightCm = dto.heightCm;
     if (dto.weightKg !== undefined) user.weightKg = dto.weightKg;
+    if (dto.ftpWatts !== undefined) user.ftpWatts = dto.ftpWatts;
+    if (dto.vo2Max !== undefined) user.vo2Max = dto.vo2Max;
+    if (dto.notificationsEnabled !== undefined) user.notificationsEnabled = dto.notificationsEnabled;
+    if (dto.publicProfile !== undefined) user.publicProfile = dto.publicProfile;
+    if (dto.showAge !== undefined) user.showAge = dto.showAge;
+    if (dto.showGender !== undefined) user.showGender = dto.showGender;
+    if (dto.showHeight !== undefined) user.showHeight = dto.showHeight;
+    if (dto.showWeight !== undefined) user.showWeight = dto.showWeight;
+    if (dto.showFtp !== undefined) user.showFtp = dto.showFtp;
+    if (dto.showVo2Max !== undefined) user.showVo2Max = dto.showVo2Max;
 
     await user.save();
     return toProfile(user);
@@ -256,6 +266,16 @@ export type ProfileResponse = {
   gender: 'male' | 'female' | 'other' | null;
   heightCm: number | null;
   weightKg: number | null;
+  ftpWatts: number | null;
+  vo2Max: number | null;
+  notificationsEnabled: boolean;
+  publicProfile: boolean;
+  showAge: boolean;
+  showGender: boolean;
+  showHeight: boolean;
+  showWeight: boolean;
+  showFtp: boolean;
+  showVo2Max: boolean;
   createdAt: Date;
 };
 
@@ -269,6 +289,16 @@ function toProfile(user: UserDocument): ProfileResponse {
     gender: user.gender,
     heightCm: user.heightCm,
     weightKg: user.weightKg,
+    ftpWatts: user.ftpWatts ?? null,
+    vo2Max: user.vo2Max ?? null,
+    notificationsEnabled: user.notificationsEnabled ?? true,
+    publicProfile: user.publicProfile ?? true,
+    showAge: user.showAge ?? true,
+    showGender: user.showGender ?? true,
+    showHeight: user.showHeight ?? true,
+    showWeight: user.showWeight ?? true,
+    showFtp: user.showFtp ?? true,
+    showVo2Max: user.showVo2Max ?? true,
     createdAt: user.createdAt,
   };
 }
