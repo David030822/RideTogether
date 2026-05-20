@@ -11,16 +11,19 @@ import {
   View,
 } from 'react-native';
 import { Avatar, Chip, Label, StatTile, rt } from '@/components/ridetogether-ui';
-import { getRiderProfile } from '@/src/api/users';
+import { getRideBuddy, getRiderProfile } from '@/src/api/users';
 import type { RideBuddy } from '@/src/api/users';
 import { RtColors, useTheme } from '@/src/context/ThemeContext';
 
 export default function BuddyProfileScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, source } = useLocalSearchParams<{ id: string; source?: string }>();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [buddy, setBuddy] = useState<RideBuddy | null>(null);
   const [loading, setLoading] = useState(true);
+  const isBuddyProfile = source === 'buddy';
+  const title = isBuddyProfile ? 'Ride buddy' : 'Rider profile';
+  const chipLabel = isBuddyProfile ? 'Buddy' : 'Rider';
 
   useEffect(() => {
     if (!id) {
@@ -29,11 +32,12 @@ export default function BuddyProfileScreen() {
     }
 
     setLoading(true);
-    getRiderProfile(id)
+    const loadProfile = isBuddyProfile ? getRideBuddy : getRiderProfile;
+    loadProfile(id)
       .then(setBuddy)
       .catch(() => setBuddy(null))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, isBuddyProfile]);
 
   if (loading) {
     return (
@@ -50,7 +54,7 @@ export default function BuddyProfileScreen() {
           <Pressable onPress={() => router.back()} style={styles.circleButton}>
             <MaterialIcons name="chevron-left" size={22} color={colors.text} />
           </Pressable>
-          <Text style={styles.topTitle}>Ride buddy</Text>
+          <Text style={styles.topTitle}>{title}</Text>
           <View style={styles.circleButtonGhost} />
         </View>
         <View style={styles.empty}>
@@ -83,7 +87,7 @@ export default function BuddyProfileScreen() {
           <Pressable onPress={() => router.back()} style={styles.headerButton}>
             <MaterialIcons name="chevron-left" size={22} color={rt.color.white} />
           </Pressable>
-          <Label color="rgba(255,255,255,0.62)">Ride buddy</Label>
+          <Label color="rgba(255,255,255,0.62)">{title}</Label>
           <View style={styles.headerButtonGhost} />
         </View>
       </View>
@@ -93,7 +97,7 @@ export default function BuddyProfileScreen() {
           <Avatar size={88} initials={initials} seed={2} />
           <View style={styles.identityText}>
             <View style={styles.chips}>
-              <Chip tone="neon">Buddy</Chip>
+              <Chip tone="neon">{chipLabel}</Chip>
             </View>
             <Text style={styles.name} numberOfLines={1}>{buddy.name}</Text>
             <Text style={styles.profileMeta} numberOfLines={1}>
@@ -103,8 +107,17 @@ export default function BuddyProfileScreen() {
         </View>
 
         <View style={styles.stats}>
-          <StatTile value={String(buddy.ridesTogether)} label="Rides together" />
-          <StatTile value={String(buddy.kmTogether)} unit="km" label="Km together" />
+          {isBuddyProfile ? (
+            <>
+              <StatTile value={String(buddy.ridesTogether)} label="Rides together" />
+              <StatTile value={String(buddy.kmTogether)} unit="km" label="Km together" />
+            </>
+          ) : (
+            <>
+              <StatTile value={String(buddy.totalKm)} unit="km" label="This season" />
+              <StatTile value={String(buddy.rideCount)} label="Total rides" />
+            </>
+          )}
           <View style={styles.ageTile}>
             <Text style={styles.ageValue}>{buddy.age != null ? buddy.age : '-'}</Text>
             <Text style={styles.ageLabel}>Age</Text>

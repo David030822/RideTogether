@@ -67,6 +67,8 @@ export type RideBuddy = {
   vo2Max: number | null;
   ridesTogether: number;
   kmTogether: number;
+  rideCount: number;
+  totalKm: number;
   bike: RideBuddyBike | null;
   bikes: RideBuddyBike[];
   feedbacks: RideFeedback[];

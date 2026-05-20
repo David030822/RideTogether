@@ -72,7 +72,7 @@ function BuddyRow({ buddy, seed, colors }: { buddy: RideBuddy; seed: number; col
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() => router.push({ pathname: '/buddy-profile', params: { id: buddy.id } })}
+      onPress={() => router.push({ pathname: '/buddy-profile', params: { id: buddy.id, source: 'buddy' } })}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
       <Avatar size={52} initials={initials} seed={seed} />

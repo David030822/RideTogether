@@ -36,6 +36,8 @@ export type RideBuddyResponse = {
   vo2Max: number | null;
   ridesTogether: number;
   kmTogether: number;
+  rideCount: number;
+  totalKm: number;
   bike: RideBuddyBikeResponse | null;
   bikes: RideBuddyBikeResponse[];
   feedbacks: RideFeedbackResponse[];
@@ -221,7 +223,9 @@ export class RidesService {
       throw new NotFoundException('Rider not found');
     }
 
-    return toRiderProfileResponse(user, bikes, stats.get(riderId), feedbacks.get(riderId) ?? []);
+    const riderStats = await this.getRiderStats(riderId);
+
+    return toRiderProfileResponse(user, bikes, stats.get(riderId), feedbacks.get(riderId) ?? [], riderStats);
   }
 
   async findMyPublicFeedbacks(userId: string): Promise<RideFeedbackResponse[]> {
@@ -428,6 +432,20 @@ export class RidesService {
     return stats;
   }
 
+  private async getRiderStats(userId: string): Promise<{ rideCount: number; totalKm: number }> {
+    const oid = new Types.ObjectId(userId);
+    const rides = await this.rideModel
+      .find({
+        completed: true,
+        $or: [{ creatorId: oid }, { participants: oid }],
+      })
+      .select('distanceKm actualDistanceKm')
+      .exec();
+
+    const totalKm = rides.reduce((sum, ride) => sum + (ride.actualDistanceKm ?? ride.distanceKm ?? 0), 0);
+    return { rideCount: rides.length, totalKm: Math.round(totalKm) };
+  }
+
   private async findPublicFeedbacksForHosts(hostIds: string[]): Promise<Map<string, RideFeedbackResponse[]>> {
     const objectIds = hostIds.map((id) => new Types.ObjectId(id));
     const rides = await this.rideModel
@@ -503,6 +521,7 @@ function toRiderProfileResponse(
   bikes: BikeDocument[] = [],
   stats?: { ridesTogether: number; kmTogether: number },
   feedbacks: RideFeedbackResponse[] = [],
+  riderStats: { rideCount: number; totalKm: number } = { rideCount: 0, totalKm: 0 },
 ): RideBuddyResponse {
   const publicProfile = user.publicProfile ?? true;
   const bikeResponses = bikes.map(toRideBuddyBike);
@@ -519,6 +538,8 @@ function toRiderProfileResponse(
     vo2Max: publicProfile && (user.showVo2Max ?? true) ? user.vo2Max : null,
     ridesTogether: stats?.ridesTogether ?? 0,
     kmTogether: Math.round(stats?.kmTogether ?? 0),
+    rideCount: riderStats.rideCount,
+    totalKm: riderStats.totalKm,
     bike: bikeResponses[0] ?? null,
     bikes: bikeResponses,
     feedbacks: publicProfile ? feedbacks : [],
