@@ -3,12 +3,13 @@ import * as Location from 'expo-location';
 import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DateFilterChips } from '@/components/DateFilterChips';
 import { Avatar, Chip, Display, Label, LiveBadge, RideCard, rt } from '@/components/ridetogether-ui';
 import { autocompletePlaces, getPlaceLocation, PlaceSuggestion } from '@/src/api/places';
 import { getNearbyRides } from '@/src/api/rides';
-import { getMe, UserProfile } from '@/src/api/users';
+import { acceptFriendRequest, declineFriendRequest, getFriendRequests, getMe, UserProfile } from '@/src/api/users';
+import type { FriendSummary } from '@/src/api/users';
 import { useSession } from '@/src/context/AuthContext';
 import { RtColors, useTheme } from '@/src/context/ThemeContext';
 import type { Ride, RideUser } from '@/src/types/ride';
@@ -40,6 +41,10 @@ export default function DiscoveryScreen() {
   const [dateFilter, setDateFilter] = useState<DateFilterValue>(null);
   const [customDate, setCustomDate] = useState<string>(() => defaultCustomDate());
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [friendRequests, setFriendRequests] = useState<FriendSummary[]>([]);
+  const [requestsOpen, setRequestsOpen] = useState(false);
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
+  const [requestActionLoading, setRequestActionLoading] = useState<string | null>(null);
   const searchInputRef = useRef<TextInput>(null);
   const loadSeqRef = useRef(0);
 
@@ -110,12 +115,30 @@ export default function DiscoveryScreen() {
         loadRides(radiusKm, requestId);
       }, 120);
       getMe().then(setProfile).catch(() => {});
+      getFriendRequests().then(setFriendRequests).catch(() => setFriendRequests([]));
       return () => {
         clearTimeout(timeout);
         loadSeqRef.current += 1;
       };
     }, [loadRides, radiusKm]),
   );
+
+  async function handleFriendRequest(id: string, action: 'accept' | 'decline') {
+    setRequestActionLoading(id);
+    try {
+      if (action === 'accept') {
+        await acceptFriendRequest(id);
+      } else {
+        await declineFriendRequest(id);
+      }
+      setFriendRequests((current) => current.filter((request) => request.id !== id));
+      setSelectedRequestId(null);
+    } catch {
+      // keep the request visible if the action fails
+    } finally {
+      setRequestActionLoading(null);
+    }
+  }
 
   async function selectSuggestion(s: PlaceSuggestion) {
     setSearchFocused(false);
@@ -179,7 +202,8 @@ export default function DiscoveryScreen() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.topBar}>
         <View>
           <Text style={styles.dateText}>{dateLabel}</Text>
@@ -189,8 +213,9 @@ export default function DiscoveryScreen() {
           </View>
         </View>
         <View style={styles.actionRow}>
-          <Pressable style={styles.bellButton}>
+          <Pressable style={styles.bellButton} onPress={() => setRequestsOpen(true)}>
             <MaterialIcons name="notifications-none" size={20} color={colors.text} />
+            {friendRequests.length > 0 ? <View style={styles.notificationDot} /> : null}
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -357,7 +382,64 @@ export default function DiscoveryScreen() {
           ))}
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+
+      <Modal visible={requestsOpen} transparent animationType="fade" onRequestClose={() => setRequestsOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.requestsCard}>
+            <View style={styles.requestsHeader}>
+              <Text style={styles.requestsTitle}>Friend requests</Text>
+              <Pressable onPress={() => setRequestsOpen(false)} hitSlop={8}>
+                <MaterialIcons name="close" size={20} color={colors.text3} />
+              </Pressable>
+            </View>
+            {friendRequests.length === 0 ? (
+              <Text style={styles.requestsEmpty}>No pending requests.</Text>
+            ) : (
+              <ScrollView contentContainerStyle={styles.requestsList} showsVerticalScrollIndicator={false}>
+                {friendRequests.map((request) => {
+                  const selected = selectedRequestId === request.id;
+                  const busy = requestActionLoading === request.id;
+                  return (
+                    <View key={request.id} style={styles.requestItem}>
+                      <Pressable
+                        onPress={() => setSelectedRequestId(selected ? null : request.id)}
+                        style={styles.requestRow}
+                      >
+                        <Avatar size={38} initials={getInitials(request.name)} seed={1} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.requestName}>{request.name}</Text>
+                          <Text style={styles.requestHandle}>{request.username ? `@${request.username}` : 'RideTogether rider'}</Text>
+                        </View>
+                        <MaterialIcons name={selected ? 'expand-less' : 'expand-more'} size={20} color={colors.text3} />
+                      </Pressable>
+                      {selected ? (
+                        <View style={styles.requestActions}>
+                          <Pressable
+                            disabled={busy}
+                            onPress={() => handleFriendRequest(request.id, 'accept')}
+                            style={[styles.requestActionButton, styles.acceptButton]}
+                          >
+                            <Text style={styles.acceptButtonText}>{busy ? '...' : 'Accept'}</Text>
+                          </Pressable>
+                          <Pressable
+                            disabled={busy}
+                            onPress={() => handleFriendRequest(request.id, 'decline')}
+                            style={[styles.requestActionButton, styles.declineButton]}
+                          >
+                            <Text style={styles.declineButtonText}>Decline</Text>
+                          </Pressable>
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }
 
@@ -454,7 +536,19 @@ function makeStyles(colors: RtColors, dark: boolean) {
       borderWidth: 1.5,
       height: 40,
       justifyContent: 'center',
+      position: 'relative',
       width: 40,
+    },
+    notificationDot: {
+      backgroundColor: rt.color.danger,
+      borderColor: colors.surface,
+      borderRadius: 999,
+      borderWidth: 2,
+      height: 11,
+      position: 'absolute',
+      right: 2,
+      top: 2,
+      width: 11,
     },
     hero: {
       backgroundColor: colors.featureBg,
@@ -579,5 +673,41 @@ function makeStyles(colors: RtColors, dark: boolean) {
       borderColor: dark ? rt.color.white : rt.color.ink,
     },
     selectedFilterChipText: { color: dark ? rt.color.ink : rt.color.white },
+    modalBackdrop: {
+      alignItems: 'center',
+      backgroundColor: 'rgba(0,0,0,0.46)',
+      flex: 1,
+      justifyContent: 'center',
+      padding: 18,
+    },
+    requestsCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderRadius: 18,
+      borderWidth: 1,
+      maxHeight: '72%',
+      padding: 16,
+      width: '100%',
+    },
+    requestsHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
+    requestsTitle: { color: colors.text, fontSize: 18, fontWeight: '900' },
+    requestsEmpty: { color: colors.text2, fontSize: 13, fontWeight: '700', paddingVertical: 18, textAlign: 'center' },
+    requestsList: { gap: 10 },
+    requestItem: {
+      backgroundColor: colors.surface2,
+      borderColor: colors.line,
+      borderRadius: 14,
+      borderWidth: 1,
+      overflow: 'hidden',
+    },
+    requestRow: { alignItems: 'center', flexDirection: 'row', gap: 10, padding: 12 },
+    requestName: { color: colors.text, fontSize: 14, fontWeight: '900' },
+    requestHandle: { color: colors.text2, fontSize: 11, marginTop: 1 },
+    requestActions: { flexDirection: 'row', gap: 8, paddingBottom: 12, paddingHorizontal: 12 },
+    requestActionButton: { alignItems: 'center', borderRadius: 999, flex: 1, paddingVertical: 10 },
+    acceptButton: { backgroundColor: rt.color.orange },
+    declineButton: { backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1 },
+    acceptButtonText: { color: rt.color.white, fontSize: 12, fontWeight: '900', textTransform: 'uppercase' },
+    declineButtonText: { color: colors.text2, fontSize: 12, fontWeight: '900', textTransform: 'uppercase' },
   });
 }

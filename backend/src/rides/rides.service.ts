@@ -38,6 +38,7 @@ export type RideBuddyResponse = {
   kmTogether: number;
   rideCount: number;
   totalKm: number;
+  friendshipStatus: 'none' | 'pending_sent' | 'pending_received' | 'friends';
   bike: RideBuddyBikeResponse | null;
   bikes: RideBuddyBikeResponse[];
   feedbacks: RideFeedbackResponse[];
@@ -209,7 +210,7 @@ export class RidesService {
       throw new NotFoundException('Rider not found');
     }
 
-    const [user, bikes, feedbacks, stats] = await Promise.all([
+    const [user, bikes, feedbacks, stats, friendshipStatus] = await Promise.all([
       this.userModel
         .findById(riderId)
         .select('name username age gender heightCm weightKg ftpWatts vo2Max publicProfile showAge showGender showHeight showWeight showFtp showVo2Max')
@@ -217,6 +218,7 @@ export class RidesService {
       this.bikeModel.find({ ownerId: new Types.ObjectId(riderId) }).sort({ createdAt: -1 }).exec(),
       this.findPublicFeedbacksForHosts([riderId]),
       this.getRideBuddyStats(userId),
+      this.getFriendshipStatus(userId, riderId),
     ]);
 
     if (!user) {
@@ -225,7 +227,7 @@ export class RidesService {
 
     const riderStats = await this.getRiderStats(riderId);
 
-    return toRiderProfileResponse(user, bikes, stats.get(riderId), feedbacks.get(riderId) ?? [], riderStats);
+    return toRiderProfileResponse(user, bikes, stats.get(riderId), feedbacks.get(riderId) ?? [], riderStats, friendshipStatus);
   }
 
   async findMyPublicFeedbacks(userId: string): Promise<RideFeedbackResponse[]> {
@@ -446,6 +448,21 @@ export class RidesService {
     return { rideCount: rides.length, totalKm: Math.round(totalKm) };
   }
 
+  private async getFriendshipStatus(
+    userId: string,
+    riderId: string,
+  ): Promise<'none' | 'pending_sent' | 'pending_received' | 'friends'> {
+    const [user, rider] = await Promise.all([
+      this.userModel.findById(userId).select('friendIds friendRequestIds').exec(),
+      this.userModel.findById(riderId).select('friendIds friendRequestIds').exec(),
+    ]);
+    if (!user || !rider) return 'none';
+    if (hasObjectId(user.friendIds, riderId)) return 'friends';
+    if (hasObjectId(user.friendRequestIds, riderId)) return 'pending_received';
+    if (hasObjectId(rider.friendRequestIds, userId)) return 'pending_sent';
+    return 'none';
+  }
+
   private async findPublicFeedbacksForHosts(hostIds: string[]): Promise<Map<string, RideFeedbackResponse[]>> {
     const objectIds = hostIds.map((id) => new Types.ObjectId(id));
     const rides = await this.rideModel
@@ -522,6 +539,7 @@ function toRiderProfileResponse(
   stats?: { ridesTogether: number; kmTogether: number },
   feedbacks: RideFeedbackResponse[] = [],
   riderStats: { rideCount: number; totalKm: number } = { rideCount: 0, totalKm: 0 },
+  friendshipStatus: 'none' | 'pending_sent' | 'pending_received' | 'friends' = 'none',
 ): RideBuddyResponse {
   const publicProfile = user.publicProfile ?? true;
   const bikeResponses = bikes.map(toRideBuddyBike);
@@ -540,10 +558,15 @@ function toRiderProfileResponse(
     kmTogether: Math.round(stats?.kmTogether ?? 0),
     rideCount: riderStats.rideCount,
     totalKm: riderStats.totalKm,
+    friendshipStatus,
     bike: bikeResponses[0] ?? null,
     bikes: bikeResponses,
     feedbacks: publicProfile ? feedbacks : [],
   };
+}
+
+function hasObjectId(ids: Types.ObjectId[] | undefined, id: string): boolean {
+  return Boolean(ids?.some((value) => value.toString() === id));
 }
 
 function getUserRefInfo(value: unknown): { id: string; name: string | null } {

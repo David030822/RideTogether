@@ -1,6 +1,6 @@
 import { Injectable, ConflictException, UnauthorizedException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import * as net from 'net';
@@ -237,6 +237,102 @@ export class AuthService {
     return { ok: true };
   }
 
+  async getFriends(userId: string): Promise<FriendResponse[]> {
+    const user = await this.userModel.findById(userId).select('friendIds').exec();
+    if (!user) throw new NotFoundException('User not found');
+    const friendIds = (user.friendIds ?? []).map((id) => id.toString());
+    if (friendIds.length === 0) return [];
+
+    const friends = await this.userModel
+      .find({ _id: { $in: friendIds.map((id) => new Types.ObjectId(id)) } })
+      .select('name username')
+      .exec();
+
+    return friends
+      .map(toFriend)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async getFriendRequests(userId: string): Promise<FriendResponse[]> {
+    const user = await this.userModel.findById(userId).select('friendRequestIds').exec();
+    if (!user) throw new NotFoundException('User not found');
+    const requesterIds = (user.friendRequestIds ?? []).map((id) => id.toString());
+    if (requesterIds.length === 0) return [];
+
+    const requesters = await this.userModel
+      .find({ _id: { $in: requesterIds.map((id) => new Types.ObjectId(id)) } })
+      .select('name username')
+      .exec();
+
+    return requesters
+      .map(toFriend)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async sendFriendRequest(userId: string, targetId: string): Promise<{ ok: true; status: FriendshipStatus }> {
+    if (!Types.ObjectId.isValid(targetId)) throw new NotFoundException('Rider not found');
+    if (userId === targetId) throw new BadRequestException('You cannot add yourself as a friend');
+
+    const [user, target] = await Promise.all([
+      this.userModel.findById(userId).select('friendIds friendRequestIds').exec(),
+      this.userModel.findById(targetId).select('friendIds friendRequestIds').exec(),
+    ]);
+    if (!user || !target) throw new NotFoundException('Rider not found');
+
+    if (hasObjectId(user.friendIds, targetId)) {
+      return { ok: true, status: 'friends' };
+    }
+
+    if (hasObjectId(user.friendRequestIds, targetId)) {
+      await this.acceptFriendRequest(userId, targetId);
+      return { ok: true, status: 'friends' };
+    }
+
+    if (!hasObjectId(target.friendRequestIds, userId)) {
+      target.friendRequestIds = [...(target.friendRequestIds ?? []), new Types.ObjectId(userId)];
+      await target.save();
+    }
+
+    return { ok: true, status: 'pending_sent' };
+  }
+
+  async acceptFriendRequest(userId: string, requesterId: string): Promise<{ ok: true }> {
+    if (!Types.ObjectId.isValid(requesterId)) throw new NotFoundException('Friend request not found');
+    if (userId === requesterId) throw new BadRequestException('Invalid friend request');
+
+    const [user, requester] = await Promise.all([
+      this.userModel.findById(userId).select('friendIds friendRequestIds').exec(),
+      this.userModel.findById(requesterId).select('friendIds friendRequestIds').exec(),
+    ]);
+    if (!user || !requester) throw new NotFoundException('Friend request not found');
+
+    if (!hasObjectId(user.friendRequestIds, requesterId) && !hasObjectId(user.friendIds, requesterId)) {
+      throw new NotFoundException('Friend request not found');
+    }
+
+    user.friendRequestIds = removeObjectId(user.friendRequestIds, requesterId);
+    requester.friendRequestIds = removeObjectId(requester.friendRequestIds, userId);
+
+    if (!hasObjectId(user.friendIds, requesterId)) {
+      user.friendIds = [...(user.friendIds ?? []), new Types.ObjectId(requesterId)];
+    }
+    if (!hasObjectId(requester.friendIds, userId)) {
+      requester.friendIds = [...(requester.friendIds ?? []), new Types.ObjectId(userId)];
+    }
+
+    await Promise.all([user.save(), requester.save()]);
+    return { ok: true };
+  }
+
+  async declineFriendRequest(userId: string, requesterId: string): Promise<{ ok: true }> {
+    if (!Types.ObjectId.isValid(requesterId)) throw new NotFoundException('Friend request not found');
+    const user = await this.userModel.findById(userId).select('friendRequestIds').exec();
+    if (!user) throw new NotFoundException('User not found');
+    user.friendRequestIds = removeObjectId(user.friendRequestIds, requesterId);
+    await user.save();
+    return { ok: true };
+  }
+
   private async findUserWithValidPasswordResetCode(rawEmail: string, code: string): Promise<UserDocument> {
     const email = rawEmail.toLowerCase().trim();
     const user = await this.userModel.findOne({ email }).exec();
@@ -279,6 +375,14 @@ export type ProfileResponse = {
   createdAt: Date;
 };
 
+export type FriendshipStatus = 'none' | 'pending_sent' | 'pending_received' | 'friends';
+
+export type FriendResponse = {
+  id: string;
+  name: string;
+  username: string | null;
+};
+
 function toProfile(user: UserDocument): ProfileResponse {
   return {
     id: user._id.toString(),
@@ -301,6 +405,22 @@ function toProfile(user: UserDocument): ProfileResponse {
     showVo2Max: user.showVo2Max ?? true,
     createdAt: user.createdAt,
   };
+}
+
+function toFriend(user: UserDocument): FriendResponse {
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    username: user.username ?? null,
+  };
+}
+
+function hasObjectId(ids: Types.ObjectId[] | undefined, id: string): boolean {
+  return Boolean(ids?.some((value) => value.toString() === id));
+}
+
+function removeObjectId(ids: Types.ObjectId[] | undefined, id: string): Types.ObjectId[] {
+  return (ids ?? []).filter((value) => value.toString() !== id);
 }
 
 function throwDuplicateUserConflict(error: unknown): void {

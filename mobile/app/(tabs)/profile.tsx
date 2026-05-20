@@ -8,8 +8,8 @@ import { DarkToggle } from '@/components/DarkToggle';
 import { Avatar, Chip, Label, Logo, StatTile, rt } from '@/components/ridetogether-ui';
 import { Bike, listBikes } from '@/src/api/bikes';
 import { getMyRides, getSavedRides } from '@/src/api/rides';
-import { getMe, getMyRideFeedbacks, getRideBuddies, updateMe, UserProfile } from '@/src/api/users';
-import type { RideFeedback } from '@/src/api/users';
+import { getFriends, getMe, getMyRideFeedbacks, getRideBuddies, updateMe, UserProfile } from '@/src/api/users';
+import type { FriendSummary, RideFeedback } from '@/src/api/users';
 import { useSession } from '@/src/context/AuthContext';
 import { RtColors, useTheme } from '@/src/context/ThemeContext';
 
@@ -20,6 +20,7 @@ export default function ProfileScreen() {
   const [stats, setStats] = useState({ totalKm: 0, rideCount: 0, buddies: 0 });
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [bikes, setBikes] = useState<Bike[]>([]);
+  const [friends, setFriends] = useState<FriendSummary[]>([]);
   const [feedbacks, setFeedbacks] = useState<RideFeedback[]>([]);
   const [savedRideCount, setSavedRideCount] = useState(0);
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -41,6 +42,7 @@ export default function ProfileScreen() {
         .catch(() => {});
       getMyRideFeedbacks().then(setFeedbacks).catch(() => setFeedbacks([]));
       getSavedRides().then((rides) => setSavedRideCount(rides.length)).catch(() => setSavedRideCount(0));
+      getFriends().then(setFriends).catch(() => setFriends([]));
     }, []),
   );
 
@@ -165,6 +167,25 @@ export default function ProfileScreen() {
                 </Text>
               </>
             )}
+          </View>
+          <MaterialIcons name="chevron-right" size={20} color={colors.text3} />
+        </Pressable>
+
+        <Label style={styles.sectionLabel}>Friends</Label>
+        <Pressable
+          onPress={() => router.push('/friends')}
+          style={({ pressed }) => [styles.bikeCard, pressed && { opacity: 0.85 }]}
+        >
+          <View style={styles.friendIcon}>
+            <MaterialIcons name="person-add-alt-1" size={23} color={rt.color.orangeDeep} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle}>{friends.length === 0 ? 'No friends yet' : `${friends.length} friend${friends.length === 1 ? '' : 's'}`}</Text>
+            <Text style={styles.cardSub} numberOfLines={1}>
+              {friends.length === 0
+                ? 'Accepted friend requests will show up here'
+                : friends.slice(0, 2).map((friend) => friend.name).join(', ')}
+            </Text>
           </View>
           <MaterialIcons name="chevron-right" size={20} color={colors.text3} />
         </Pressable>
@@ -536,6 +557,14 @@ const makeStyles = (colors: RtColors) =>
     bikeIcon: {
       alignItems: 'center',
       backgroundColor: rt.color.orangeSoft,
+      borderRadius: 10,
+      height: 44,
+      justifyContent: 'center',
+      width: 44,
+    },
+    friendIcon: {
+      alignItems: 'center',
+      backgroundColor: rt.color.neonSoft,
       borderRadius: 10,
       height: 44,
       justifyContent: 'center',

@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Avatar, Chip, Label, StatTile, rt } from '@/components/ridetogether-ui';
-import { getRideBuddy, getRiderProfile } from '@/src/api/users';
+import { acceptFriendRequest, getRideBuddy, getRiderProfile, sendFriendRequest } from '@/src/api/users';
 import type { RideBuddy } from '@/src/api/users';
 import { RtColors, useTheme } from '@/src/context/ThemeContext';
 
@@ -21,6 +21,7 @@ export default function BuddyProfileScreen() {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [buddy, setBuddy] = useState<RideBuddy | null>(null);
   const [loading, setLoading] = useState(true);
+  const [friendActionLoading, setFriendActionLoading] = useState(false);
   const isBuddyProfile = source === 'buddy';
   const title = isBuddyProfile ? 'Ride buddy' : 'Rider profile';
   const chipLabel = isBuddyProfile ? 'Buddy' : 'Rider';
@@ -74,6 +75,25 @@ export default function BuddyProfileScreen() {
     buddy.ftpWatts != null ? { label: 'FTP', value: `${buddy.ftpWatts} W` } : null,
     buddy.vo2Max != null ? { label: 'VO2 max', value: String(buddy.vo2Max) } : null,
   ].filter((item): item is { label: string; value: string } => item !== null);
+  const friendAction = getFriendAction(buddy.friendshipStatus);
+
+  async function handleFriendAction() {
+    if (!buddy || friendAction.disabled || friendActionLoading) return;
+    setFriendActionLoading(true);
+    try {
+      if (buddy.friendshipStatus === 'pending_received') {
+        await acceptFriendRequest(buddy.id);
+        setBuddy({ ...buddy, friendshipStatus: 'friends' });
+      } else {
+        const result = await sendFriendRequest(buddy.id);
+        setBuddy({ ...buddy, friendshipStatus: result.status });
+      }
+    } catch {
+      // keep current state if the request fails
+    } finally {
+      setFriendActionLoading(false);
+    }
+  }
 
   return (
     <ScrollView style={styles.screen} showsVerticalScrollIndicator={false}>
@@ -99,7 +119,23 @@ export default function BuddyProfileScreen() {
             <View style={styles.chips}>
               <Chip tone="neon">{chipLabel}</Chip>
             </View>
-            <Text style={styles.name} numberOfLines={1}>{buddy.name}</Text>
+            <View style={styles.nameRow}>
+              <Text style={styles.name} numberOfLines={1}>{buddy.name}</Text>
+              {!isBuddyProfile ? (
+                <Pressable
+                  onPress={handleFriendAction}
+                  disabled={friendAction.disabled || friendActionLoading}
+                  style={[
+                    styles.friendButton,
+                    friendAction.disabled && styles.friendButtonDisabled,
+                  ]}
+                >
+                  <Text style={[styles.friendButtonText, friendAction.disabled && styles.friendButtonTextDisabled]}>
+                    {friendActionLoading ? '...' : friendAction.label}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
             <Text style={styles.profileMeta} numberOfLines={1}>
               {buddy.username ? `@${buddy.username}` : 'RideTogether rider'}
             </Text>
@@ -213,6 +249,20 @@ function formatGender(gender: string): string {
   return gender.charAt(0).toUpperCase() + gender.slice(1);
 }
 
+function getFriendAction(status: RideBuddy['friendshipStatus']): { label: string; disabled: boolean } {
+  switch (status) {
+    case 'friends':
+      return { label: 'Friends', disabled: true };
+    case 'pending_sent':
+      return { label: 'Pending', disabled: true };
+    case 'pending_received':
+      return { label: 'Accept', disabled: false };
+    case 'none':
+    default:
+      return { label: 'Add friend', disabled: false };
+  }
+}
+
 function makeStyles(colors: RtColors) {
   return StyleSheet.create({
     screen: { backgroundColor: colors.bg, flex: 1 },
@@ -282,7 +332,17 @@ function makeStyles(colors: RtColors) {
     },
     identityText: { flex: 1, paddingBottom: 6, paddingTop: 32 },
     chips: { flexDirection: 'row', gap: 6, marginBottom: 5 },
-    name: { color: colors.text, fontSize: 24, fontWeight: '900' },
+    nameRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
+    name: { color: colors.text, flex: 1, fontSize: 24, fontWeight: '900' },
+    friendButton: {
+      backgroundColor: rt.color.orange,
+      borderRadius: 999,
+      paddingHorizontal: 11,
+      paddingVertical: 7,
+    },
+    friendButtonDisabled: { backgroundColor: colors.surface2 },
+    friendButtonText: { color: rt.color.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.4, textTransform: 'uppercase' },
+    friendButtonTextDisabled: { color: colors.text2 },
     profileMeta: { color: colors.text2, fontSize: 12, marginTop: 2 },
     stats: {
       backgroundColor: colors.surface,

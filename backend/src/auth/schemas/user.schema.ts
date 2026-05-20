@@ -77,6 +77,12 @@ export class User {
   @Prop({ type: [{ type: Types.ObjectId, ref: 'Ride' }], default: [] })
   savedRideIds!: Types.ObjectId[];
 
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'User' }], default: [] })
+  friendIds!: Types.ObjectId[];
+
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'User' }], default: [] })
+  friendRequestIds!: Types.ObjectId[];
+
   // Mongoose timestamps — populated automatically when timestamps: true is set
   createdAt!: Date;
   updatedAt!: Date;

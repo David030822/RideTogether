@@ -69,9 +69,18 @@ export type RideBuddy = {
   kmTogether: number;
   rideCount: number;
   totalKm: number;
+  friendshipStatus: FriendshipStatus;
   bike: RideBuddyBike | null;
   bikes: RideBuddyBike[];
   feedbacks: RideFeedback[];
+};
+
+export type FriendshipStatus = 'none' | 'pending_sent' | 'pending_received' | 'friends';
+
+export type FriendSummary = {
+  id: string;
+  name: string;
+  username: string | null;
 };
 
 export type RideFeedback = {
@@ -112,6 +121,29 @@ export async function getRideBuddy(id: string): Promise<RideBuddy> {
 export async function getRiderProfile(id: string): Promise<RideBuddy> {
   const { data } = await apiClient.get<RideBuddy>(`/rides/riders/${id}`);
   return data;
+}
+
+export async function getFriends(): Promise<FriendSummary[]> {
+  const { data } = await apiClient.get<FriendSummary[]>('/auth/friends');
+  return data;
+}
+
+export async function getFriendRequests(): Promise<FriendSummary[]> {
+  const { data } = await apiClient.get<FriendSummary[]>('/auth/friend-requests');
+  return data;
+}
+
+export async function sendFriendRequest(id: string): Promise<{ ok: true; status: FriendshipStatus }> {
+  const { data } = await apiClient.post<{ ok: true; status: FriendshipStatus }>(`/auth/friend-requests/${id}`);
+  return data;
+}
+
+export async function acceptFriendRequest(id: string): Promise<void> {
+  await apiClient.post(`/auth/friend-requests/${id}/accept`);
+}
+
+export async function declineFriendRequest(id: string): Promise<void> {
+  await apiClient.delete(`/auth/friend-requests/${id}`);
 }
 
 export async function getMyRideFeedbacks(): Promise<RideFeedback[]> {

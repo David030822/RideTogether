@@ -1,5 +1,5 @@
-import { Controller, Post, Patch, Get, Body, Request, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
-import { AuthService, ProfileResponse } from './auth.service';
+import { Controller, Post, Patch, Get, Body, Request, UseGuards, HttpCode, HttpStatus, Param, Delete } from '@nestjs/common';
+import { AuthService, FriendResponse, FriendshipStatus, ProfileResponse } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -72,5 +72,47 @@ export class AuthController {
     @Body() dto: ChangePasswordDto,
   ): Promise<{ ok: true }> {
     return this.authService.changePassword(req.user.userId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('friends')
+  async getFriends(@Request() req: any): Promise<FriendResponse[]> {
+    return this.authService.getFriends(req.user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('friend-requests')
+  async getFriendRequests(@Request() req: any): Promise<FriendResponse[]> {
+    return this.authService.getFriendRequests(req.user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('friend-requests/:targetId')
+  @HttpCode(HttpStatus.OK)
+  async sendFriendRequest(
+    @Request() req: any,
+    @Param('targetId') targetId: string,
+  ): Promise<{ ok: true; status: FriendshipStatus }> {
+    return this.authService.sendFriendRequest(req.user.userId, targetId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('friend-requests/:requesterId/accept')
+  @HttpCode(HttpStatus.OK)
+  async acceptFriendRequest(
+    @Request() req: any,
+    @Param('requesterId') requesterId: string,
+  ): Promise<{ ok: true }> {
+    return this.authService.acceptFriendRequest(req.user.userId, requesterId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('friend-requests/:requesterId')
+  @HttpCode(HttpStatus.OK)
+  async declineFriendRequest(
+    @Request() req: any,
+    @Param('requesterId') requesterId: string,
+  ): Promise<{ ok: true }> {
+    return this.authService.declineFriendRequest(req.user.userId, requesterId);
   }
 }
