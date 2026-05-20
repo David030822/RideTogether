@@ -36,6 +36,7 @@ export default function DiscoveryScreen() {
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchedPlace, setSearchedPlace] = useState<{ lat: number; lng: number; label: string } | null>(null);
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [activeType, setActiveType] = useState<string | null>(null);
   const [radiusKm, setRadiusKm] = useState<RadiusValue>(50);
   const [dateFilter, setDateFilter] = useState<DateFilterValue>(null);
@@ -72,21 +73,24 @@ export default function DiscoveryScreen() {
     try {
       let lat = 52.52;
       let lng = 13.405;
+      let currentLocation: { lat: number; lng: number } | null = null;
+
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === 'granted') {
+        const pos = await Location.getCurrentPositionAsync({});
+        currentLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        if (requestId === loadSeqRef.current) setUserLocation(currentLocation);
+      }
 
       if (searchedPlace) {
         lat = searchedPlace.lat;
         lng = searchedPlace.lng;
         if (requestId === loadSeqRef.current) setCityName(searchedPlace.label);
-      } else {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-
-        if (status === 'granted') {
-          const pos = await Location.getCurrentPositionAsync({});
-          lat = pos.coords.latitude;
-          lng = pos.coords.longitude;
-          const rev = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
-          if (requestId === loadSeqRef.current && rev[0]?.city) setCityName(rev[0].city);
-        }
+      } else if (currentLocation) {
+        lat = currentLocation.lat;
+        lng = currentLocation.lng;
+        const rev = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+        if (requestId === loadSeqRef.current && rev[0]?.city) setCityName(rev[0].city);
       }
 
       const data = await getNearbyRides(
@@ -369,7 +373,7 @@ export default function DiscoveryScreen() {
           {displayRides.map((ride, index) => (
             <RideCard
               key={ride._id}
-              ride={rideToCardProps(ride)}
+              ride={rideToCardProps(ride, userLocation)}
               large={index === 0}
               isJoined={myUserId
                 ? ride.participants.some((p) => {
@@ -462,16 +466,18 @@ function getInitials(value: string): string {
     .toUpperCase() || 'RT';
 }
 
-function rideToCardProps(ride: Ride) {
+function rideToCardProps(ride: Ride, userLocation: { lat: number; lng: number } | null) {
   const paceStr = ride.paceMinKph && ride.paceMaxKph
     ? `${ride.paceMinKph}–${ride.paceMaxKph} km/h`
     : '—';
   const d = new Date(ride.date);
+  const [lng, lat] = ride.location.coordinates;
+  const distanceKm = userLocation ? haversineKm(userLocation.lat, userLocation.lng, lat, lng) : null;
   return {
     seed: Math.abs(ride._id.charCodeAt(0) % 6),
     title: ride.title,
     location: ride.locationName ?? '—',
-    distance: '—',
+    distance: distanceKm == null ? '—' : formatDistanceKm(distanceKm),
     km: ride.distanceKm ?? 0,
     elev: 0,
     pace: paceStr,
@@ -482,6 +488,20 @@ function rideToCardProps(ride: Ride) {
     type: ride.type,
     live: isToday(ride.date),
   };
+}
+
+function formatDistanceKm(value: number): string {
+  if (value < 10) return value.toFixed(1);
+  return String(Math.round(value));
+}
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
 }
 
 function formatTime(iso: string) {
