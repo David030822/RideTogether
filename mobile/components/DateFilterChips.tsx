@@ -11,7 +11,7 @@ import {
   startOfDay,
   toLocalDateString,
 } from '@/src/utils/dateFilters';
-import type { DateFilterKey } from '@/src/utils/dateFilters';
+import type { DateFilterKey, DateFilterValue } from '@/src/utils/dateFilters';
 
 export function DateFilterChips({
   value,
@@ -20,13 +20,17 @@ export function DateFilterChips({
   style,
   contentContainerStyle,
   inactiveTextStyle,
+  activeStyle,
+  activeTextStyle,
 }: {
-  value: DateFilterKey;
+  value: DateFilterValue;
   customDate?: string;
-  onChange: (value: DateFilterKey, customDate?: string) => void;
+  onChange: (value: DateFilterValue, customDate?: string) => void;
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
   inactiveTextStyle?: StyleProp<TextStyle>;
+  activeStyle?: StyleProp<ViewStyle>;
+  activeTextStyle?: StyleProp<TextStyle>;
 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -35,6 +39,12 @@ export function DateFilterChips({
   const minimumDate = startOfDay(addDays(new Date(), 1));
 
   function selectFilter(key: DateFilterKey) {
+    if (value === key) {
+      setPickerOpen(false);
+      onChange(null);
+      return;
+    }
+
     if (key === 'custom') {
       const nextDate = customDate ?? defaultCustomDate();
       onChange('custom', nextDate);
@@ -66,7 +76,8 @@ export function DateFilterChips({
             <Pressable key={option.key} onPress={() => selectFilter(option.key)}>
               <Chip
                 tone={active ? 'ink' : 'line'}
-                textStyle={active ? undefined : inactiveTextStyle}
+                style={active ? activeStyle : undefined}
+                textStyle={active ? activeTextStyle : inactiveTextStyle}
               >
                 {option.label}
               </Chip>

@@ -18,7 +18,7 @@ import {
   defaultCustomDate,
   rideMatchesDateFilter,
 } from '@/src/utils/dateFilters';
-import type { DateFilterKey } from '@/src/utils/dateFilters';
+import type { DateFilterValue } from '@/src/utils/dateFilters';
 
 type RadiusValue = number | 'off';
 
@@ -26,8 +26,8 @@ const RADIUS_OPTIONS: RadiusValue[] = [10, 25, 50, 100, 'off'];
 
 export default function DiscoveryScreen() {
   const { token } = useSession();
-  const { colors } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const { colors, dark } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
   const [rides, setRides] = useState<Ride[]>([]);
   const [loading, setLoading] = useState(true);
   const [cityName, setCityName] = useState('Nearby');
@@ -37,10 +37,11 @@ export default function DiscoveryScreen() {
   const [searchedPlace, setSearchedPlace] = useState<{ lat: number; lng: number; label: string } | null>(null);
   const [activeType, setActiveType] = useState<string | null>(null);
   const [radiusKm, setRadiusKm] = useState<RadiusValue>(50);
-  const [dateFilter, setDateFilter] = useState<DateFilterKey>('today');
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>(null);
   const [customDate, setCustomDate] = useState<string>(() => defaultCustomDate());
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const searchInputRef = useRef<TextInput>(null);
+  const loadSeqRef = useRef(0);
 
   useEffect(() => {
     if (search.trim().length < 3) {
@@ -62,8 +63,7 @@ export default function DiscoveryScreen() {
     };
   }, [search]);
 
-  const loadRides = useCallback(async (radius: RadiusValue) => {
-    setLoading(true);
+  const loadRides = useCallback(async (radius: RadiusValue, requestId: number) => {
     try {
       let lat = 52.52;
       let lng = 13.405;
@@ -71,7 +71,7 @@ export default function DiscoveryScreen() {
       if (searchedPlace) {
         lat = searchedPlace.lat;
         lng = searchedPlace.lng;
-        setCityName(searchedPlace.label);
+        if (requestId === loadSeqRef.current) setCityName(searchedPlace.label);
       } else {
         const { status } = await Location.requestForegroundPermissionsAsync();
 
@@ -80,7 +80,7 @@ export default function DiscoveryScreen() {
           lat = pos.coords.latitude;
           lng = pos.coords.longitude;
           const rev = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
-          if (rev[0]?.city) setCityName(rev[0].city);
+          if (requestId === loadSeqRef.current && rev[0]?.city) setCityName(rev[0].city);
         }
       }
 
@@ -94,18 +94,26 @@ export default function DiscoveryScreen() {
           ...(radius === 'off' ? { all: true } : {}),
         },
       );
-      setRides(data);
+      if (requestId === loadSeqRef.current) setRides(data);
     } catch {
       // silently show empty state
     } finally {
-      setLoading(false);
+      if (requestId === loadSeqRef.current) setLoading(false);
     }
   }, [activeType, customDate, dateFilter, searchedPlace]);
 
   useFocusEffect(
     useCallback(() => {
-      loadRides(radiusKm);
+      const requestId = ++loadSeqRef.current;
+      setLoading(true);
+      const timeout = setTimeout(() => {
+        loadRides(radiusKm, requestId);
+      }, 120);
       getMe().then(setProfile).catch(() => {});
+      return () => {
+        clearTimeout(timeout);
+        loadSeqRef.current += 1;
+      };
     }, [loadRides, radiusKm]),
   );
 
@@ -131,7 +139,7 @@ export default function DiscoveryScreen() {
     Keyboard.dismiss();
   }
 
-  function updateDateFilter(next: DateFilterKey, nextCustomDate?: string) {
+  function updateDateFilter(next: DateFilterValue, nextCustomDate?: string) {
     setDateFilter(next);
     if (nextCustomDate) setCustomDate(nextCustomDate);
   }
@@ -165,6 +173,10 @@ export default function DiscoveryScreen() {
   const heroTimeLabel = dateFilterHeroLabel(dateFilter, customDate);
   const profileName = profile?.name ?? '';
   const profileInitials = getInitials(profileName || profile?.email || '');
+  const mapParams = {
+    radiusKm: String(radiusKm),
+    ...(dateFilter ? { dateFilter, customDate } : {}),
+  };
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -209,6 +221,8 @@ export default function DiscoveryScreen() {
         customDate={customDate}
         onChange={updateDateFilter}
         style={styles.dateFilters}
+        activeStyle={styles.selectedFilterChip}
+        activeTextStyle={styles.selectedFilterChipText}
       />
 
       <View style={styles.hero}>
@@ -237,11 +251,7 @@ export default function DiscoveryScreen() {
                   style={styles.heroButton}
                   onPress={() => router.push({
                     pathname: '/(tabs)/map',
-                    params: {
-                      radiusKm: String(radiusKm),
-                      dateFilter,
-                      customDate,
-                    },
+                    params: mapParams,
                   })}
                 >
                   <Text style={styles.heroButtonText}>See all</Text>
@@ -305,7 +315,13 @@ export default function DiscoveryScreen() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {(['ROAD', 'GRAVEL', 'MTB', 'CASUAL'] as const).map((t) => (
           <Pressable key={t} onPress={() => setActiveType(activeType === t ? null : t)}>
-            <Chip tone={activeType === t ? 'ink' : 'line'}>{t}</Chip>
+            <Chip
+              tone={activeType === t ? 'ink' : 'line'}
+              style={activeType === t ? styles.selectedFilterChip : undefined}
+              textStyle={activeType === t ? styles.selectedFilterChipText : undefined}
+            >
+              {t}
+            </Chip>
           </Pressable>
         ))}
       </ScrollView>
@@ -421,7 +437,7 @@ function rideBucket(rideDate: Date, now: Date): Bucket {
   return 'overWeek';
 }
 
-function makeStyles(colors: RtColors) {
+function makeStyles(colors: RtColors, dark: boolean) {
   return StyleSheet.create({
     screen: { backgroundColor: colors.bg, flex: 1 },
     content: { paddingBottom: 24, paddingHorizontal: 18, paddingTop: 56 },
@@ -552,8 +568,16 @@ function makeStyles(colors: RtColors) {
       paddingHorizontal: 10,
       paddingVertical: 6,
     },
-    radiusChipActive: { backgroundColor: rt.color.ink, borderColor: rt.color.ink },
+    radiusChipActive: {
+      backgroundColor: dark ? rt.color.white : rt.color.ink,
+      borderColor: dark ? rt.color.white : rt.color.ink,
+    },
     radiusChipText: { color: colors.text2, fontSize: 11, fontWeight: '900' },
-    radiusChipTextActive: { color: rt.color.white },
+    radiusChipTextActive: { color: dark ? rt.color.ink : rt.color.white },
+    selectedFilterChip: {
+      backgroundColor: dark ? rt.color.white : rt.color.ink,
+      borderColor: dark ? rt.color.white : rt.color.ink,
+    },
+    selectedFilterChipText: { color: dark ? rt.color.ink : rt.color.white },
   });
 }

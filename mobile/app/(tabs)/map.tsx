@@ -21,7 +21,7 @@ import {
   parseDateFilter,
   rideMatchesDateFilter,
 } from '@/src/utils/dateFilters';
-import type { DateFilterKey } from '@/src/utils/dateFilters';
+import type { DateFilterValue } from '@/src/utils/dateFilters';
 import { isRideFinished } from '@/src/utils/ride';
 
 const { height: SCREEN_H } = Dimensions.get('window');
@@ -50,8 +50,8 @@ export default function MapScreen() {
   const initialDateFilter = parseDateFilter(params.dateFilter);
   const initialCustomDate = parseCustomDate(params.customDate) ?? defaultCustomDate();
   const { token } = useSession();
-  const { colors } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const { colors, dark } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, dark), [colors, dark]);
   const myUserId = token ? parseUserId(token) : null;
   const [rides, setRides] = useState<Ride[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +59,7 @@ export default function MapScreen() {
   const [activeType, setActiveType] = useState<string | null>(null);
   const [selectedRide, setSelectedRide] = useState<Ride | null>(null);
   const [radiusKm, setRadiusKm] = useState<RadiusValue>(initialRadius);
-  const [dateFilter, setDateFilter] = useState<DateFilterKey>(initialDateFilter);
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>(initialDateFilter);
   const [customDate, setCustomDate] = useState<string>(initialCustomDate);
   const [userLoc, setUserLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [searchedPlace, setSearchedPlace] = useState<{ lat: number; lng: number; label: string } | null>(null);
@@ -70,11 +70,11 @@ export default function MapScreen() {
   const [page, setPage] = useState(0);
   const mapRef = useRef<MapView>(null);
   const searchInputRef = useRef<TextInput>(null);
+  const loadSeqRef = useRef(0);
   const sheetHeight = useSharedValue(SNAP_DEFAULT);
   const startHeight = useSharedValue(SNAP_DEFAULT);
 
-  const loadRides = useCallback(async (radius: RadiusValue) => {
-    setLoading(true);
+  const loadRides = useCallback(async (radius: RadiusValue, requestId: number) => {
     try {
       let lat: number;
       let lng: number;
@@ -92,12 +92,12 @@ export default function MapScreen() {
           const pos = await Location.getCurrentPositionAsync({});
           lat = pos.coords.latitude;
           lng = pos.coords.longitude;
-          setUserLoc({ lat, lng });
+          if (requestId === loadSeqRef.current) setUserLoc({ lat, lng });
           animateMap = true;
         }
       }
 
-      if (animateMap) {
+      if (requestId === loadSeqRef.current && animateMap) {
         const delta = radius === 'off' ? 5 : Math.max(0.2, (radius / 50) * 0.5);
         const newRegion = { latitude: lat, longitude: lng, latitudeDelta: delta, longitudeDelta: delta };
         setRegion(newRegion);
@@ -114,17 +114,25 @@ export default function MapScreen() {
           ...(radius === 'off' ? { all: true } : {}),
         },
       );
-      setRides(data);
+      if (requestId === loadSeqRef.current) setRides(data);
     } catch {
       // silently show empty state
     } finally {
-      setLoading(false);
+      if (requestId === loadSeqRef.current) setLoading(false);
     }
   }, [activeType, customDate, dateFilter, searchedPlace]);
 
   useFocusEffect(
     useCallback(() => {
-      loadRides(radiusKm);
+      const requestId = ++loadSeqRef.current;
+      setLoading(true);
+      const timeout = setTimeout(() => {
+        loadRides(radiusKm, requestId);
+      }, 120);
+      return () => {
+        clearTimeout(timeout);
+        loadSeqRef.current += 1;
+      };
     }, [loadRides, radiusKm]),
   );
 
@@ -209,7 +217,7 @@ export default function MapScreen() {
     setPage(0);
   }, [activeType, dateFilter, customDate, radiusKm, rides.length]);
 
-  function updateDateFilter(next: DateFilterKey, nextCustomDate?: string) {
+  function updateDateFilter(next: DateFilterValue, nextCustomDate?: string) {
     setDateFilter(next);
     if (nextCustomDate) setCustomDate(nextCustomDate);
   }
@@ -353,7 +361,8 @@ export default function MapScreen() {
               <Pressable key={t} onPress={() => setActiveType(activeType === t ? null : t)}>
                 <Chip
                   tone={activeType === t ? 'ink' : undefined}
-                  textStyle={activeType === t ? undefined : styles.floatChipText}
+                  style={activeType === t ? styles.selectedFilterChip : undefined}
+                  textStyle={activeType === t ? styles.selectedFilterChipText : styles.floatChipText}
                 >
                   {t}
                 </Chip>
@@ -367,6 +376,8 @@ export default function MapScreen() {
             onChange={updateDateFilter}
             style={styles.dateFilters}
             inactiveTextStyle={styles.floatChipText}
+            activeStyle={styles.selectedFilterChip}
+            activeTextStyle={styles.selectedFilterChipText}
           />
         </>
       )}
@@ -530,7 +541,7 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-function makeStyles(colors: RtColors) {
+function makeStyles(colors: RtColors, dark: boolean) {
   return StyleSheet.create({
     screen: { backgroundColor: colors.bg, flex: 1 },
     map: { flex: 1 },
@@ -570,9 +581,17 @@ function makeStyles(colors: RtColors) {
       top: 112,
     },
     radiusChip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
-    radiusChipActive: { backgroundColor: rt.color.ink },
+    radiusChipActive: {
+      backgroundColor: dark ? rt.color.white : rt.color.ink,
+      borderColor: dark ? rt.color.white : rt.color.ink,
+    },
     radiusChipText: { color: colors.text2, fontSize: 11, fontWeight: '900' },
-    radiusChipTextActive: { color: rt.color.white },
+    radiusChipTextActive: { color: dark ? rt.color.ink : rt.color.white },
+    selectedFilterChip: {
+      backgroundColor: dark ? rt.color.white : rt.color.ink,
+      borderColor: dark ? rt.color.white : rt.color.ink,
+    },
+    selectedFilterChipText: { color: dark ? rt.color.ink : rt.color.white },
     recenter: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 999, bottom: 240, height: 44, justifyContent: 'center', position: 'absolute', right: 16, width: 44 },
     sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, bottom: 0, left: 0, overflow: 'hidden', paddingHorizontal: 18, paddingTop: 0, position: 'absolute', right: 0 },
     handleArea: { alignItems: 'center', paddingBottom: 8, paddingTop: 10 },

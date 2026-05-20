@@ -1,6 +1,7 @@
 import type { Ride } from '@/src/types/ride';
 
 export type DateFilterKey = 'today' | 'tomorrow' | 'week' | 'custom';
+export type DateFilterValue = DateFilterKey | null;
 
 export const DATE_FILTER_OPTIONS: { key: DateFilterKey; label: string }[] = [
   { key: 'today', label: 'TODAY' },
@@ -9,8 +10,8 @@ export const DATE_FILTER_OPTIONS: { key: DateFilterKey; label: string }[] = [
   { key: 'custom', label: 'CUSTOM' },
 ];
 
-export function parseDateFilter(value?: string): DateFilterKey {
-  return value === 'tomorrow' || value === 'week' || value === 'custom' ? value : 'today';
+export function parseDateFilter(value?: string): DateFilterValue {
+  return value === 'today' || value === 'tomorrow' || value === 'week' || value === 'custom' ? value : null;
 }
 
 export function parseCustomDate(value?: string): string | undefined {
@@ -25,7 +26,7 @@ export function defaultCustomDate(): string {
   return toLocalDateString(addDays(new Date(), 2));
 }
 
-export function dateFilterRange(filter: DateFilterKey, customDate?: string, now = new Date()) {
+export function dateFilterRange(filter: DateFilterValue, customDate?: string, now = new Date()) {
   switch (filter) {
     case 'tomorrow': {
       const day = addDays(now, 1);
@@ -41,12 +42,14 @@ export function dateFilterRange(filter: DateFilterKey, customDate?: string, now 
       return { startDate: toLocalDateString(day), endDate: toLocalDateString(day) };
     }
     case 'today':
-    default:
       return { startDate: toLocalDateString(now), endDate: toLocalDateString(now) };
+    case null:
+    default:
+      return { startDate: toLocalDateString(now), endDate: toLocalDateString(addDays(now, 7)) };
   }
 }
 
-export function rideMatchesDateFilter(ride: Ride, filter: DateFilterKey, customDate?: string, now = new Date()): boolean {
+export function rideMatchesDateFilter(ride: Ride, filter: DateFilterValue, customDate?: string, now = new Date()): boolean {
   const rideDate = new Date(ride.date);
   const { startDate, endDate } = dateFilterRange(filter, customDate, now);
   const start = startOfDay(parseLocalDate(startDate)!);
@@ -54,7 +57,7 @@ export function rideMatchesDateFilter(ride: Ride, filter: DateFilterKey, customD
   return rideDate >= start && rideDate <= end;
 }
 
-export function dateFilterHeroLabel(filter: DateFilterKey, customDate?: string): string {
+export function dateFilterHeroLabel(filter: DateFilterValue, customDate?: string): string {
   switch (filter) {
     case 'tomorrow':
       return 'tomorrow';
@@ -65,8 +68,10 @@ export function dateFilterHeroLabel(filter: DateFilterKey, customDate?: string):
       return date ? `on ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'on a date';
     }
     case 'today':
-    default:
       return 'today';
+    case null:
+    default:
+      return 'this week';
   }
 }
 
